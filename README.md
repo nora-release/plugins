@@ -8,7 +8,7 @@ This repository holds only Nora's own plugins. To write your own, follow the [pl
 
 | Folder | Plugins | Listed in |
 | --- | --- | --- |
-| [`packages/skills`](packages/skills) | Skill plugins: [docs](packages/skills/docs), [format-converter](packages/skills/format-converter), [linear](packages/skills/linear), [pdfs](packages/skills/pdfs), [spreadsheets](packages/skills/spreadsheets), [ui-designer](packages/skills/ui-designer) | [`.nora-plugin/marketplace.json`](.nora-plugin/marketplace.json) |
+| [`packages/skills`](packages/skills) | Skill plugins: [docs](packages/skills/docs), [format-converter](packages/skills/format-converter), [linear](packages/skills/linear), [media-reader](packages/skills/media-reader), [notebooks](packages/skills/notebooks), [pdfs](packages/skills/pdfs), [presentations](packages/skills/presentations), [spreadsheets](packages/skills/spreadsheets), [twitter](packages/skills/twitter), [ui-designer](packages/skills/ui-designer), [xiaohongshu](packages/skills/xiaohongshu) | [`.nora-plugin/marketplace.json`](.nora-plugin/marketplace.json) |
 | [`packages/gateway-providers`](packages/gateway-providers) | Model providers for Nora's gateway: ChatGPT, GitHub Copilot, Grok, Kiro, Kimi and more | [`gateway-providers.json`](gateway-providers.json) |
 | [`packages/apps`](packages/apps) | Native app plugins with their own panels, written in Swift: [GitHub](packages/apps/github) | [`registry.json`](registry.json) → [`marketplace.json`](marketplace.json) |
 | [`packages/environments`](packages/environments) | Experimental; not listed yet. | |

@@ -1,0 +1,17 @@
+{
+  "apiVersion": 3,
+  "id": "nora.presentations",
+  "name": "Presentations",
+  "version": "1.0.0",
+  "description": "Create, revise, and review editable PowerPoint decks.",
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "kind": "none"
+  },
+  "scope": "session",
+  "contributes": {
+    "agent.skills": [
+      "skills/presentations"
+    ]
+  }
+}

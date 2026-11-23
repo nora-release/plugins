@@ -1,0 +1,17 @@
+{
+  "apiVersion": 3,
+  "id": "nora.notebooks",
+  "name": "Notebooks",
+  "version": "1.0.0",
+  "description": "Read and edit Jupyter notebooks.",
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "kind": "none"
+  },
+  "scope": "session",
+  "contributes": {
+    "agent.skills": [
+      "skills/notebook"
+    ]
+  }
+}

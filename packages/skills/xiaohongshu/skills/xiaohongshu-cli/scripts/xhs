@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs jackwener/xiaohongshu-cli: an installed `xhs`, else through uv.
+set -euo pipefail
+
+if command -v xhs >/dev/null 2>&1; then
+  exec xhs "$@"
+fi
+if command -v uvx >/dev/null 2>&1; then
+  exec uvx --from xiaohongshu-cli xhs "$@"
+fi
+if command -v uv >/dev/null 2>&1; then
+  exec uv tool run --from xiaohongshu-cli xhs "$@"
+fi
+
+echo "xiaohongshu-cli is not installed and uv is unavailable. Install with: uv tool install xiaohongshu-cli  (or pipx install xiaohongshu-cli)" >&2
+exit 127

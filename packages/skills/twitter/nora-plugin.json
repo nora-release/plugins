@@ -1,0 +1,18 @@
+{
+  "apiVersion": 3,
+  "id": "nora.twitter",
+  "name": "Twitter / X",
+  "version": "1.0.0",
+  "description": "Read shared X posts, and search, browse, and post on X with your own account.",
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "kind": "none"
+  },
+  "scope": "session",
+  "contributes": {
+    "agent.skills": [
+      "skills/twitter-cli",
+      "skills/twitter-media"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "apiVersion": 3,
+  "id": "nora.media-reader",
+  "name": "Media Reader",
+  "version": "1.0.0",
+  "description": "Watch videos and listen to music and audio on this Mac, without uploading them.",
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "kind": "none"
+  },
+  "scope": "session",
+  "contributes": {
+    "agent.skills": [
+      "skills/music-listener",
+      "skills/video-reader"
+    ]
+  }
+}

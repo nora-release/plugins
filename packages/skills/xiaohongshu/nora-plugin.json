@@ -1,0 +1,17 @@
+{
+  "apiVersion": 3,
+  "id": "nora.xiaohongshu",
+  "name": "Xiaohongshu",
+  "version": "1.0.0",
+  "description": "Search, read, and post on Xiaohongshu (小红书, Rednote) with your own account.",
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "kind": "none"
+  },
+  "scope": "session",
+  "contributes": {
+    "agent.skills": [
+      "skills/xiaohongshu-cli"
+    ]
+  }
+}

@@ -20,10 +20,28 @@
       "source": "packages/skills/linear"
     },
     {
+      "name": "nora.media-reader",
+      "description": "Watch videos and listen to music and audio on this Mac, without uploading them.",
+      "version": "1.0.0",
+      "source": "packages/skills/media-reader"
+    },
+    {
+      "name": "nora.notebooks",
+      "description": "Read and edit Jupyter notebooks.",
+      "version": "1.0.0",
+      "source": "packages/skills/notebooks"
+    },
+    {
       "name": "nora.pdfs",
       "description": "Read, create, and review PDFs.",
       "version": "1.2.1",
       "source": "packages/skills/pdfs"
+    },
+    {
+      "name": "nora.presentations",
+      "description": "Create, revise, and review editable PowerPoint decks.",
+      "version": "1.0.0",
+      "source": "packages/skills/presentations"
     },
     {
       "name": "nora.spreadsheets",
@@ -32,10 +50,22 @@
       "source": "packages/skills/spreadsheets"
     },
     {
+      "name": "nora.twitter",
+      "description": "Read shared X posts, and search, browse, and post on X with your own account.",
+      "version": "1.0.0",
+      "source": "packages/skills/twitter"
+    },
+    {
       "name": "nora.ui-designer",
       "description": "Design or restyle user interfaces from DESIGN.md references of well-known visual systems.",
       "version": "1.2.1",
       "source": "packages/skills/ui-designer"
+    },
+    {
+      "name": "nora.xiaohongshu",
+      "description": "Search, read, and post on Xiaohongshu (小红书, Rednote) with your own account.",
+      "version": "1.0.0",
+      "source": "packages/skills/xiaohongshu"
     }
   ]
 }

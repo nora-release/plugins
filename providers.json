@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "release": "gateway-providers-5",
+  "release": "providers-1",
   "plugins": [
     {
       "id": "nora.cerebras",
       "name": "Cerebras",
       "version": "1.0.1",
       "description": "Cerebras models with an API key.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/cerebras",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/cerebras",
       "providers": [
         {
           "id": "cerebras",
@@ -17,7 +17,7 @@
       ],
       "packages": {
         "any": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.cerebras-1.0.1.zip",
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.cerebras-1.0.1.zip",
           "sha256": "53a477a7750d6597f5eb50dcfb528c33b0d8374c4e71f844dc7aa1da4e87f759"
         }
       }
@@ -25,9 +25,9 @@
     {
       "id": "nora.chatgpt",
       "name": "ChatGPT",
-      "version": "1.1.2",
+      "version": "1.2.1",
       "description": "Your ChatGPT plan's models, signed in with ChatGPT as Codex does.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/chatgpt",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/chatgpt",
       "providers": [
         {
           "id": "chatgpt",
@@ -40,17 +40,17 @@
       ],
       "packages": {
         "aarch64-apple-darwin": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.chatgpt-1.1.2-aarch64-apple-darwin.zip",
-          "sha256": "6ef3ab9403133e0326e179393a083d55fc20d79ece88deb6900cf268164222de"
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.chatgpt-1.2.1-aarch64-apple-darwin.zip",
+          "sha256": "17a2246c6cf3e4a4b5c4dcfa54f689093555cdbed66c54dde80ceecd945b9e2f"
         }
       }
     },
     {
       "id": "nora.copilot",
       "name": "GitHub Copilot",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "description": "Your GitHub Copilot plan's models, signed in with GitHub.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/copilot",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/copilot",
       "providers": [
         {
           "id": "copilot",
@@ -63,17 +63,17 @@
       ],
       "packages": {
         "aarch64-apple-darwin": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.copilot-1.0.1-aarch64-apple-darwin.zip",
-          "sha256": "6e45ed0602232384bce3006ca0ddf339a650f5644738f21441921caad22b1508"
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.copilot-1.1.0-aarch64-apple-darwin.zip",
+          "sha256": "f97fa27e7df905bbcf8d13ee7a5ecf2b5e55b8c41cced8e87f12fc02871e79aa"
         }
       }
     },
     {
       "id": "nora.grok",
       "name": "Grok",
-      "version": "1.1.2",
+      "version": "1.2.0",
       "description": "Your SuperGrok or X Premium+ plan's models, signed in with xAI.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/grok",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/grok",
       "providers": [
         {
           "id": "grok",
@@ -86,8 +86,8 @@
       ],
       "packages": {
         "aarch64-apple-darwin": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.grok-1.1.2-aarch64-apple-darwin.zip",
-          "sha256": "1196821b9ac01b73a9943aa392ad0bfe231057320b801b52030f6ea5b8672a73"
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.grok-1.2.0-aarch64-apple-darwin.zip",
+          "sha256": "3bfd51dfceadb4f1a8e2f7c1edd492d6d53e2f49b0ef01ee2b78a7ff363a6593"
         }
       }
     },
@@ -96,7 +96,7 @@
       "name": "Hugging Face",
       "version": "1.0.1",
       "description": "Models on Hugging Face's router, with an access token.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/huggingface",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/huggingface",
       "providers": [
         {
           "id": "huggingface",
@@ -106,7 +106,7 @@
       ],
       "packages": {
         "any": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.huggingface-1.0.1.zip",
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.huggingface-1.0.1.zip",
           "sha256": "ae8c43f48f1042904a97f47ccbaedaaf08190081e3386f7897a8336df28df524"
         }
       }
@@ -116,7 +116,7 @@
       "name": "Kimi Coding",
       "version": "1.0.1",
       "description": "Kimi's coding plan, with its API key.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/kimi-coding",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/kimi-coding",
       "providers": [
         {
           "id": "kimi-coding",
@@ -126,7 +126,7 @@
       ],
       "packages": {
         "any": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.kimi-coding-1.0.1.zip",
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.kimi-coding-1.0.1.zip",
           "sha256": "fbdd8fb538718be1d1e3a7db82a3ca62221e13b927651847febb8578064739ec"
         }
       }
@@ -134,9 +134,9 @@
     {
       "id": "nora.kiro",
       "name": "Kiro",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "description": "Kiro's models, signed in with Google, GitHub or AWS, or with an API key.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/kiro",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/kiro",
       "providers": [
         {
           "id": "kiro",
@@ -150,8 +150,8 @@
       ],
       "packages": {
         "aarch64-apple-darwin": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.kiro-1.0.1-aarch64-apple-darwin.zip",
-          "sha256": "8f87b58909fc248750f2c6c95fe3dde652d93710a5b280d1590e54f22d44a355"
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.kiro-1.1.0-aarch64-apple-darwin.zip",
+          "sha256": "e3636547a17263bf3b6803fdcac57cb1c479021d24156ccf9a1d3089eb3ca912"
         }
       }
     },
@@ -160,7 +160,7 @@
       "name": "Moonshot AI",
       "version": "1.0.1",
       "description": "Moonshot AI models, with an API key.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/moonshotai",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/moonshotai",
       "providers": [
         {
           "id": "moonshotai",
@@ -170,7 +170,7 @@
       ],
       "packages": {
         "any": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.moonshotai-1.0.1.zip",
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.moonshotai-1.0.1.zip",
           "sha256": "dd8d1923854d24dcfcb1328504b81176a9b73a93cd0d2801b08d14d1d81b84d3"
         }
       }
@@ -180,7 +180,7 @@
       "name": "Moonshot AI CN",
       "version": "1.0.1",
       "description": "Moonshot AI (China) models, with an API key.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/moonshotai-cn",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/moonshotai-cn",
       "providers": [
         {
           "id": "moonshotai-cn",
@@ -190,7 +190,7 @@
       ],
       "packages": {
         "any": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.moonshotai-cn-1.0.1.zip",
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.moonshotai-cn-1.0.1.zip",
           "sha256": "ed743f309219702bc5345f635b32079fc56b3e50c0a2aa23a59403ed79a67e0a"
         }
       }
@@ -200,7 +200,7 @@
       "name": "OpenCode",
       "version": "1.0.1",
       "description": "OpenCode Zen's models, with an API key.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/opencode",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/opencode",
       "providers": [
         {
           "id": "opencode",
@@ -210,7 +210,7 @@
       ],
       "packages": {
         "any": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.opencode-1.0.1.zip",
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.opencode-1.0.1.zip",
           "sha256": "88dc06aa83a9fb644270d70a501bfbb553fd5769a66931c11fd3e8e1ad58d023"
         }
       }
@@ -220,7 +220,7 @@
       "name": "SiliconFlow",
       "version": "1.0.1",
       "description": "SiliconFlow (international) models, with an API key.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/siliconflow-global",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/siliconflow-global",
       "providers": [
         {
           "id": "siliconflow-global",
@@ -230,7 +230,7 @@
       ],
       "packages": {
         "any": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.siliconflow-global-1.0.1.zip",
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.siliconflow-global-1.0.1.zip",
           "sha256": "d7128030060edcd8672c4469a1dad164d064ccf0842c57b26cafa29b710958ff"
         }
       }
@@ -240,7 +240,7 @@
       "name": "Vercel AI Gateway",
       "version": "1.0.1",
       "description": "Models through Vercel AI Gateway, with an API key.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/vercel-ai-gateway",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/vercel-ai-gateway",
       "providers": [
         {
           "id": "vercel-ai-gateway",
@@ -250,7 +250,7 @@
       ],
       "packages": {
         "any": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.vercel-ai-gateway-1.0.1.zip",
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.vercel-ai-gateway-1.0.1.zip",
           "sha256": "566fa2ef0936972edbd0d8c20c83dff19e0accd05456c23ff1f418e2a8ceca47"
         }
       }
@@ -258,9 +258,9 @@
     {
       "id": "nora.workbuddy",
       "name": "WorkBuddy",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "description": "WorkBuddy's models, in China or internationally, signed in in the browser.",
-      "repository": "https://github.com/nora-release/plugins/tree/main/packages/gateway-providers/workbuddy",
+      "repository": "https://github.com/nora-release/plugins/tree/main/packages/providers/workbuddy",
       "providers": [
         {
           "id": "workbuddy",
@@ -281,8 +281,8 @@
       ],
       "packages": {
         "aarch64-apple-darwin": {
-          "url": "https://github.com/nora-release/plugins/releases/download/gateway-providers-5/nora.workbuddy-1.0.1-aarch64-apple-darwin.zip",
-          "sha256": "2b869b09bd64810a0af688d5af8d3710feba78d92ac055d457cf4500d4fcd85a"
+          "url": "https://github.com/nora-release/plugins/releases/download/providers-1/nora.workbuddy-1.1.0-aarch64-apple-darwin.zip",
+          "sha256": "ba2c571f12a4efbc073dbbc5dc9f73242bc2d8a69be545562a8d82529f68830f"
         }
       }
     }

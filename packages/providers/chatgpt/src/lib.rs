@@ -103,7 +103,7 @@ impl ChatGpt {
         let request = codex::account_request(
             HttpRequest::new(
                 HttpMethod::Get,
-                format!("{}/models?client_version={}", codex::BASE, codex::VERSION),
+                format!("{}/models?client_version={}", codex::BASE, codex::version()),
             ),
             credentials,
         );
@@ -164,7 +164,7 @@ impl ChatGpt {
             credentials,
         )
         .with_header("openai-beta", "responses=experimental")
-        .with_header("version", codex::VERSION)
+        .with_header("version", codex::version())
         .with_header("content-type", "application/json")
         .with_header("accept", "text/event-stream")
         .with_body(body.to_vec());
@@ -184,7 +184,7 @@ impl ChatGpt {
     ) -> PluginResult<provider_support::HttpStreamingResponse> {
         let mut request =
             codex::account_request(HttpRequest::new(HttpMethod::Post, url), credentials)
-                .with_header("version", codex::VERSION)
+                .with_header("version", codex::version())
                 .with_header("content-type", "application/json")
                 .with_header("accept", "application/json")
                 .with_body(body.to_vec());

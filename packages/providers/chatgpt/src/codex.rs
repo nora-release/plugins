@@ -16,9 +16,83 @@ pub(crate) const USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 /// The rate-limit resets the account holds, each with when it runs out.
 pub(crate) const RESET_CREDITS_URL: &str =
     "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
-/// The Codex CLI the requests say they come from: the backend serves its
-/// newest models only to a client that names a recent one.
-pub(crate) const VERSION: &str = "0.174.0";
+/// The Codex CLI the requests say they come from when this Mac has none
+/// newer: the backend serves its newest models only to a client that names
+/// a recent one.
+const KNOWN_VERSION: &str = "0.174.0";
+
+/// The Codex version the requests name: the newest Codex installed on this
+/// Mac, or the one this plugin knows when that is newer or there is none.
+pub(crate) fn version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION.get_or_init(|| {
+        newest(installed_versions().chain([KNOWN_VERSION.to_string()]))
+            .unwrap_or_else(|| KNOWN_VERSION.to_string())
+    })
+}
+
+/// The highest of some dotted versions.
+pub(crate) fn newest(versions: impl Iterator<Item = String>) -> Option<String> {
+    versions.max_by_key(|version| {
+        version
+            .split('.')
+            .map(|part| part.parse::<u64>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    })
+}
+
+/// The version out of `codex --version`, such as `codex-cli 0.173.0`.
+pub(crate) fn version_of(output: &str) -> Option<String> {
+    let version = output.split_whitespace().last()?;
+    version
+        .split('.')
+        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| version.to_string())
+}
+
+/// Each Codex found on the PATH or where installers put it, asked its version.
+fn installed_versions() -> impl Iterator<Item = String> {
+    let home = std::env::home_dir().unwrap_or_default();
+    let mut folders: Vec<std::path::PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    folders.extend(
+        ["/opt/homebrew/bin", "/usr/local/bin"]
+            .into_iter()
+            .map(std::path::PathBuf::from),
+    );
+    folders.extend(
+        [".local/bin", ".bun/bin", ".volta/bin", ".npm-global/bin"].map(|folder| home.join(folder)),
+    );
+    if let Ok(nodes) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+        folders.extend(nodes.flatten().map(|node| node.path().join("bin")));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    folders
+        .into_iter()
+        .map(|folder| folder.join("codex"))
+        .filter(|program| program.is_file())
+        .filter_map(move |program| {
+            std::fs::canonicalize(&program)
+                .ok()
+                .filter(|real| seen.insert(real.clone()))
+                .map(|_| program)
+        })
+        .filter_map(|program| {
+            let mut command = std::process::Command::new(&program);
+            command.arg("--version").stdin(std::process::Stdio::null());
+            if let Some(bin) = program.parent() {
+                let path = std::env::var_os("PATH").unwrap_or_default();
+                let mut paths = vec![bin.to_path_buf()];
+                paths.extend(std::env::split_paths(&path));
+                if let Ok(joined) = std::env::join_paths(paths) {
+                    command.env("PATH", joined);
+                }
+            }
+            let output = command.output().ok()?;
+            version_of(&String::from_utf8_lossy(&output.stdout))
+        })
+}
 
 /// What a Responses request may carry that the Codex backend refuses.
 const UNSUPPORTED: &[&str] = &[
@@ -65,7 +139,8 @@ pub(crate) fn client_headers(request: HttpRequest) -> HttpRequest {
         .with_header(
             "user-agent",
             format!(
-                "codex_cli_rs/{VERSION} ({}; {arch}) Apple_Terminal/455",
+                "codex_cli_rs/{} ({}; {arch}) Apple_Terminal/455",
+                version(),
                 os_name()
             ),
         )

@@ -160,3 +160,14 @@ fn a_fast_id_asks_for_the_priority_tier() {
     assert_eq!(body, json!({"model": "gpt-6.1-sol"}));
     assert_eq!(model_of("+fast"), ("+fast", false));
 }
+
+#[test]
+fn the_newest_codex_version_wins_and_odd_output_is_ignored() {
+    assert_eq!(
+        version_of("codex-cli 0.173.0\n").as_deref(),
+        Some("0.173.0")
+    );
+    assert_eq!(version_of("command not found"), None);
+    let versions = ["0.99.0", "0.174.0", "0.173.2"].map(String::from);
+    assert_eq!(newest(versions.into_iter()).as_deref(), Some("0.174.0"));
+}

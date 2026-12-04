@@ -18,7 +18,7 @@ pub(crate) const RESET_CREDITS_URL: &str =
     "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 /// The Codex CLI the requests say they come from: the backend serves its
 /// newest models only to a client that names a recent one.
-pub(crate) const VERSION: &str = "0.159.0";
+pub(crate) const VERSION: &str = "0.174.0";
 
 /// What a Responses request may carry that the Codex backend refuses.
 const UNSUPPORTED: &[&str] = &[

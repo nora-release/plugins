@@ -222,10 +222,7 @@ impl Provider for WorkBuddyPlugin {
             }
             let _ = output.finish().await;
         });
-        Ok(FetchHead {
-            status,
-            headers,
-        })
+        Ok(FetchHead { status, headers })
     }
 
     async fn usage(&self, question: Question) -> Result<Usage, RpcError> {

@@ -1,5 +1,5 @@
 CARGO ?= cargo
-GATEWAY_PROVIDERS := $(CURDIR)/packages/gateway-providers
+PROVIDERS := $(CURDIR)/packages/providers
 REGISTRY ?= $(CURDIR)/registry.json
 CATALOG ?= $(CURDIR)/marketplace.json
 # The marketplace tool for the UI plugins' catalog.
@@ -9,28 +9,28 @@ NORA_PLUGIN := $(TOOLS_ROOT)/bin/nora-plugin
 
 .PHONY: build test clippy check fmt fmt-check release marketplace marketplace-check release-entry
 
-# The gateway provider plugins: a Cargo workspace of their own.
+# The provider plugins: a Cargo workspace of their own.
 build:
-	$(CARGO) build --manifest-path "$(GATEWAY_PROVIDERS)/Cargo.toml" --workspace
+	$(CARGO) build --manifest-path "$(PROVIDERS)/Cargo.toml" --workspace
 
 test:
-	$(CARGO) test --manifest-path "$(GATEWAY_PROVIDERS)/Cargo.toml" --workspace
+	$(CARGO) test --manifest-path "$(PROVIDERS)/Cargo.toml" --workspace
 
 clippy:
-	$(CARGO) clippy --manifest-path "$(GATEWAY_PROVIDERS)/Cargo.toml" --workspace --all-targets -- -D warnings
+	$(CARGO) clippy --manifest-path "$(PROVIDERS)/Cargo.toml" --workspace --all-targets -- -D warnings
 
 fmt:
-	$(CARGO) fmt --manifest-path "$(GATEWAY_PROVIDERS)/Cargo.toml" --all
+	$(CARGO) fmt --manifest-path "$(PROVIDERS)/Cargo.toml" --all
 
 fmt-check:
-	$(CARGO) fmt --manifest-path "$(GATEWAY_PROVIDERS)/Cargo.toml" --all --check
+	$(CARGO) fmt --manifest-path "$(PROVIDERS)/Cargo.toml" --all --check
 
 check: fmt-check clippy test
 
-# Packages every gateway provider plugin and rewrites gateway-providers.json;
-# pass TAG=gateway-providers-N, and PUBLISH=1 to upload to that release.
+# Packages every provider plugin and rewrites providers.json;
+# pass TAG=providers-N, and PUBLISH=1 to upload to that release.
 release:
-	python3 "$(GATEWAY_PROVIDERS)/release.py" --tag "$(TAG)" $(if $(PUBLISH),--publish)
+	python3 "$(PROVIDERS)/release.py" --tag "$(TAG)" $(if $(PUBLISH),--publish)
 
 $(NORA_PLUGIN):
 	$(CARGO) install --locked --quiet --git https://github.com/nora-release/plugin-kit --rev "$(PLUGIN_KIT_REV)" --root "$(TOOLS_ROOT)" nora-plugin

@@ -22,7 +22,7 @@ The [plugin docs](https://nora.elonehoo.me/docs/plugins/) explain how to build o
    | Plugin kind | Check |
    | --- | --- |
    | Skill plugins (`packages/skills`) | `nora plugin validate packages/skills/<name>` |
-   | Provider plugins (`packages/gateway-providers`) | `make check` |
+   | Provider plugins (`packages/providers`) | `make check` |
    | App plugins (`packages/apps`) | `make install test` in the plugin's folder |
 
 4. Try it in Nora: `nora --plugin-dir packages/skills/<name>` for skill plugins.

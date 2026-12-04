@@ -716,7 +716,7 @@ dependencies = [
 [[package]]
 name = "nora-plugin-protocol"
 version = "0.1.0"
-source = "git+https://github.com/nora-release/plugin-kit?rev=bbd6e7a83d5ed5509925308e22fa3d573cfb7f6e#bbd6e7a83d5ed5509925308e22fa3d573cfb7f6e"
+source = "git+https://github.com/nora-release/plugin-kit?rev=a457547a06c982c1d677d62ffd6b963e9bbe25a6#a457547a06c982c1d677d62ffd6b963e9bbe25a6"
 dependencies = [
  "serde",
  "serde_json",
@@ -725,7 +725,7 @@ dependencies = [
 [[package]]
 name = "nora-plugin-runtime-sdk"
 version = "0.1.0"
-source = "git+https://github.com/nora-release/plugin-kit?rev=bbd6e7a83d5ed5509925308e22fa3d573cfb7f6e#bbd6e7a83d5ed5509925308e22fa3d573cfb7f6e"
+source = "git+https://github.com/nora-release/plugin-kit?rev=a457547a06c982c1d677d62ffd6b963e9bbe25a6#a457547a06c982c1d677d62ffd6b963e9bbe25a6"
 dependencies = [
  "base64 0.22.1",
  "nora-plugin-protocol",
@@ -927,7 +927,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

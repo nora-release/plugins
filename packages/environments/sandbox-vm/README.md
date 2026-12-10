@@ -4,7 +4,7 @@
 
 ## 状态
 
-Nora 从 `nora-release/nora` 的 #97 起不再内置这个 VM，agent 默认以 Full Access 直接在 Mac 上运行。代码连同历史搬到这里，目标是做成一个**可选的环境插件**，需要隔离执行的用户自己安装。
+Nora 从 `nora-release/Nora.app` 的 #97 起不再内置这个 VM，agent 默认以 Full Access 直接在 Mac 上运行。代码连同历史搬到这里，目标是做成一个**可选的环境插件**，需要隔离执行的用户自己安装。
 
 现在它还**不是**可安装的插件：Nora 还没有"执行环境"类插件的接口。下面这些都还没做：
 
@@ -12,7 +12,7 @@ Nora 从 `nora-release/nora` 的 #97 起不再内置这个 VM，agent 默认以 
 - 插件形态：签名的 `SandboxVM.framework` + `kernel.bin` / `rootfs.img`，安装到插件目录，由 Nora 按需加载。
 - 变更审核：插件自己提供 accept/discard 的界面或命令，而不是写死在 Nora 的时间线里。
 
-移除前 Nora 里的接入代码可以在 `nora-release/nora` 的提交 `ccee6a1ff` 找到：
+移除前 Nora 里的接入代码可以在 `nora-release/Nora.app` 的提交 `ccee6a1ff` 找到：
 
 - `macos/Nora/Agent/LocalRuntime/EmbeddedVMRuntimeBridge.swift`：调用本 framework 的 Swift 桥
 - `macos/Nora/Agent/LocalRuntime/LocalAgentSession+Workspace.swift`：workspace 审核、accept/discard

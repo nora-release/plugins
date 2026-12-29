@@ -20,8 +20,13 @@ extension GitHubAPI {
     public func notifications(page: Int = 1, all: Bool = false, participating: Bool = false, modifiedSince: String? = nil) async throws -> GitHubNotificationPage? {
         guard (1...200).contains(page) else { throw GitHubAPIError.invalidPage }
         let path = "/notifications?per_page=\(Self.notificationsPerPage)&page=\(page)" + (all ? "&all=true" : "") + (participating ? "&participating=true" : "")
-        let result = try await request(path: path, expectedStatuses: [200, 304],
-                                       headers: modifiedSince.map { ["If-Modified-Since": $0] } ?? [:])
+        let result: GitHubResult
+        do {
+            result = try await request(path: path, expectedStatuses: [200, 304], headers: modifiedSince.map { ["If-Modified-Since": $0] } ?? [:])
+        } catch GitHubAPIError.forbidden, GitHubAPIError.notFound {
+            // Only GitHub knows: how a token starts does not tell what it may read.
+            throw GitHubAPIError.notificationsNotConnected
+        }
         if result.status == 304 { return nil }
         guard case .array(let rows) = result.data else { throw GitHubAPIError.invalidResponse }
         return GitHubNotificationPage(notifications: rows.compactMap(GitHubNotification.init), pageCount: max(page, Self.lastPage(result) ?? page),

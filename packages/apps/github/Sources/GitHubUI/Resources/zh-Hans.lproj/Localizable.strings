@@ -163,7 +163,6 @@
 "Stop" = "停止";
 "Submitted a review without a comment." = "已提交审查，没有附加留言。";
 "Subscribed to this item" = "订阅了此条目";
-"The token you connected with cannot read them. Sign in with GitHub, or use a classic token that has the notifications scope." = "你连接时用的令牌读不到通知。请用 GitHub 登录，或换成带 notifications 权限的 classic token。";
 "These are only folded away until you clear them. Pinned ones always stay." = "这些通知只是先收起来，点清除后才会真的移除。置顶的始终保留。";
 "They leave your GitHub notifications and cannot be brought back from here." = "它们会从 GitHub 通知中移除，这里无法恢复。";
 "This will merge commit %@ into %@." = "将把提交 %@ 合并到 %@。";
@@ -183,4 +182,5 @@
 "You commented" = "你评论过";
 "You opened it" = "你创建的";
 "You're all caught up." = "都处理完了。";
+"Your current connection cannot read them. Sign in with GitHub again, or use a classic token that has the notifications scope." = "现在的连接读不到通知。请重新用 GitHub 登录，或换成带 notifications 权限的 classic token。";
 "Your issues, reviews, and pull requests in one place." = "集中处理你的 Issues、审查和 PR。";

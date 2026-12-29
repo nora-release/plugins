@@ -34,15 +34,9 @@ public struct GitHubCredentials: Codable, Sendable, Equatable, CustomStringConve
     public static func isValidToken(_ token: String) -> Bool {
         !token.isEmpty && token.utf8.count <= 4096 && token.utf8.allSatisfy { (33...126).contains($0) }
     }
-    /// Whether GitHub lets this kind of token read notifications: a classic personal access token or an
-    /// OAuth app's. A GitHub App's sign-in and a fine-grained token are always refused.
-    public var canReadNotifications: Bool {
-        token.hasPrefix("ghp_") || token.hasPrefix("gho_") || (token.utf8.count == 40 && token.allSatisfy(\.isHexDigit))
-    }
     /// Whether the account signed in through Nora in the browser, rather than with a token of the person's own.
-    public var isBrowserSignIn: Bool { token.hasPrefix("gho_") }
-    /// Whether it comes from the GitHub App that Nora signed in with before, which no longer renews it.
-    var isFromFormerApp: Bool { token.hasPrefix("ghu_") }
+    /// One that expires is renewed, whatever it starts with: GitHub gives an OAuth app `ghu_` tokens too then.
+    public var isBrowserSignIn: Bool { refreshToken != nil || token.hasPrefix("gho_") }
     public var isValid: Bool {
         Self.isValidToken(token) && (refreshToken.map(Self.isValidToken) ?? true)
             && (expiresAt?.timeIntervalSinceReferenceDate.isFinite ?? true)

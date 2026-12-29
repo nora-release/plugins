@@ -19,7 +19,6 @@ extension GitHubCommands {
 
     func listNotifications(_ arguments: GitHubCommandArguments) async throws -> GitHubValue {
         let page = try arguments.page(), participating = try arguments.flag("participating") ?? false
-        try requireNotifications()
         guard let result = try await api.notifications(page: page, participating: participating) else { throw GitHubAPIError.invalidResponse }
         let threads = result.notifications.compactMap { notification in notification.number.map { (repository: notification.repository, number: $0) } }
         // How a thread stands is a help in choosing, not a reason to fail the list.
@@ -35,7 +34,6 @@ extension GitHubCommands {
     /// Marks each done in turn. When GitHub refuses one, the answer says how far it came.
     func markNotificationsDone(_ arguments: GitHubCommandArguments) async throws -> GitHubValue {
         let ids = try arguments.notificationIDs(maximum: Self.maximumDone)
-        try requireNotifications()
         var done: [String] = [], stopped: String?
         for id in ids {
             do {
@@ -52,10 +50,6 @@ extension GitHubCommands {
         var answer: [String: GitHubValue] = ["done": .array(done.map(GitHubValue.string))]
         answer["stopped"] = stopped.map(GitHubValue.string)
         return .object(answer)
-    }
-
-    private func requireNotifications() throws {
-        guard api.canReadNotifications else { throw GitHubAPIError.notificationsNotConnected }
     }
 
     private static func notificationRow(_ notification: GitHubNotification, state: GitHubThreadState?, noise: GitHubNoiseRule?) -> GitHubValue {

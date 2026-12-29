@@ -1,6 +1,7 @@
 import Foundation
 
 public struct GitHubSession: Sendable {
+    /// Nora's OAuth app. It is set to give sign-ins that do not expire: GitHub shows notifications to those only.
     public static var clientID: String {
         let bundled = Bundle.main.object(forInfoDictionaryKey: "NoraGitHubClientID") as? String
         return bundled?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Ov23lin2fEOtvV6aoRgd"
@@ -43,7 +44,7 @@ public actor GitHubCredentialCoordinator {
         let saved = try await store.load()
         guard current == epoch else { throw CancellationError() }
         if version != credentialVersion { return try await activeCredentials(store: store, transport: transport) }
-        guard let credentials = saved, credentials.isValid, !credentials.isFromFormerApp else { throw GitHubAPIError.unauthenticated }
+        guard let credentials = saved, credentials.isValid else { throw GitHubAPIError.unauthenticated }
         guard let expiresAt = credentials.expiresAt, expiresAt.timeIntervalSinceNow <= 60 else { return credentials }
         guard credentials.refreshToken != nil else { throw GitHubAPIError.unauthenticated }
         if let refresh {
@@ -52,7 +53,11 @@ public actor GitHubCredentialCoordinator {
             return result
         }
         let id = UUID()
-        let task = Task { try await GitHubDeviceLogin(clientID: GitHubSession.clientID, transport: transport).refresh(credentials) }
+        let task = Task {
+            do { return try await GitHubDeviceLogin(clientID: GitHubSession.clientID, transport: transport).refresh(credentials) }
+            // Revoked, too old, or given to another client than this one.
+            catch GitHubAuthenticationError.refreshExpired, GitHubAuthenticationError.requestRejected { throw GitHubAPIError.unauthenticated }
+        }
         refresh = (id, task)
         defer { if refresh?.0 == id { refresh = nil } }
         let refreshed = try await task.value

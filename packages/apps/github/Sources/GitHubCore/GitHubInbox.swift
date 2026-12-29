@@ -80,9 +80,7 @@ public final class GitHubInbox {
 
     private func api() async throws -> GitHubAPI {
         guard let account, let transport else { throw GitHubAPIError.unauthenticated }
-        let api = try await GitHubAPI(token: account.credentials().token, transport: transport)
-        guard api.canReadNotifications else { throw GitHubAPIError.notificationsNotConnected }
-        return api
+        return try await GitHubAPI(token: account.credentials().token, transport: transport)
     }
 
     /// Forgets everything read with a connection that ends. Pins and rules stay for the next time.
@@ -266,7 +264,7 @@ public final class GitHubInbox {
     private func fail(_ error: any Error, quietly: Bool = false) {
         if quietly, [.networkUnavailable, .serverUnavailable].contains(error as? GitHubAPIError) { return }
         switch error as? GitHubAPIError {
-        case .notificationsNotConnected, .forbidden, .notFound: access = .refused
+        case .notificationsNotConnected: access = .refused
         case .unauthenticated:
             access = .refused
             self.error = error.localizedDescription

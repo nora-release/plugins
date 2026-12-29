@@ -64,13 +64,15 @@ struct GitHubNotificationTests {
 
 @Suite("The inbox") @MainActor
 struct GitHubInboxTests {
-    @Test("The browser sign-in, or a classic token, opens the inbox", arguments: ["gho_main", "ghp_main"])
-    func signIn(token: String) async {
-        let host = InboxHost(connection: token)
+    @Test("The browser sign-in, or a classic token, opens the inbox", arguments: [
+        ("gho_main", nil, true), ("ghu_main", "ghr_main", true), ("ghp_main", nil, false),
+    ] as [(String, String?, Bool)])
+    func signIn(token: String, refresh: String?, inBrowser: Bool) async {
+        let host = InboxHost(connection: token, refresh: refresh)
         await host.fill(120)
         await host.setState(3, "MERGED")
         let model = await signedIn(host)
-        #expect(model.isBrowserSignIn == (token == "gho_main"))
+        #expect(model.isBrowserSignIn == inBrowser)
         await model.inbox.activate()
         #expect(model.inbox.access == .granted && model.inbox.error == nil)
         #expect(model.inbox.notifications.count == 120)
@@ -79,25 +81,31 @@ struct GitHubInboxTests {
         #expect(await host.count("/graphql") == 2)
     }
 
-    @Test("A token that may not read notifications asks for another sign-in", arguments: [("github_pat_x", 0), ("ghp_noscope", 1)])
-    func refusedToken(token: String, asked: Int) async {
+    @Test("An account GitHub could not be asked about is not taken for signed out")
+    func restoring() async {
+        let host = InboxHost()
+        await host.drop(3)
+        let model = await signedIn(host)
+        #expect(!model.restored && model.user == nil)
+        #expect(model.restoreError == GitHubAPIError.networkUnavailable.localizedDescription)
+        await model.restore()
+        #expect(model.restored && model.restoreError == nil && model.user?["login"].text == "me")
+        await host.forgetConnection()
+        let later = await signedIn(host)
+        #expect(later.restored && later.user == nil && later.restoreError == nil)
+    }
+
+    @Test("A token that may not read notifications asks for another sign-in", arguments: ["github_pat_x", "ghp_noscope"])
+    func refusedToken(token: String) async {
         let host = InboxHost(connection: token)
         let model = await signedIn(host)
         await model.inbox.activate()
         #expect(model.inbox.access == .refused && model.inbox.error == nil)
-        #expect(await host.count("/notifications") == asked)
+        #expect(await host.count("/notifications") == 1)
         await model.connectToken("ghp_main")
         #expect(model.connections == 1 && model.inbox.access == .unknown)
         await model.inbox.activate()
         #expect(model.inbox.access == .granted && model.inbox.notifications.count == 2)
-    }
-
-    @Test("Nora's former GitHub App does not stay signed in")
-    func formerApp() async {
-        let host = InboxHost(connection: "ghu_app")
-        let model = await signedIn(host)
-        #expect(model.user == nil && model.error == nil)
-        #expect(await host.count("/user") == 0)
     }
 
     @Test("Looking again asks only what changed, and adds what is new")
@@ -454,7 +462,9 @@ actor InboxHost {
     private var drops = 0
     private var holdsLaterPages = false
 
-    init(connection: String = "gho_main") { credentials = ["connection": #"{"token":"\#(connection)"}"#] }
+    init(connection: String = "gho_main", refresh: String? = nil) {
+        credentials = ["connection": #"{"token":"\#(connection)"\#(refresh.map { #","refreshToken":"\#($0)""# } ?? "")}"#]
+    }
 
     func fill(_ count: Int) { ids = Array(1 ... count) }
     func setState(_ number: Int, _ state: String) { states[number] = state }
@@ -468,6 +478,7 @@ actor InboxHost {
     func addRepoScope() { hasRepoScope = true }
     /// The next requests never reach GitHub.
     func drop(_ count: Int) { drops = count }
+    func forgetConnection() { credentials = [:] }
     private var seesRepository: Bool { !isHidden || hasRepoScope }
     func count(_ path: String) -> Int { paths.count { $0 == path } }
 
@@ -498,7 +509,7 @@ actor InboxHost {
     }
 
     private func list(_ url: URLComponents, token: String, since: String?) throws -> GitHubValue {
-        guard token != "ghp_noscope" else { return try answer(.object(["message": .string("Resource not accessible")]), status: 403) }
+        guard !["ghp_noscope", "github_pat_x"].contains(token) else { return try answer(.object(["message": .string("Resource not accessible")]), status: 403) }
         let page = url.queryItems?.first { $0.name == "page" }?.value.flatMap(Int.init) ?? 1
         let all = url.queryItems?.contains { $0.name == "all" && $0.value == "true" } == true
         // GitHub lists what is done as it does what was read.

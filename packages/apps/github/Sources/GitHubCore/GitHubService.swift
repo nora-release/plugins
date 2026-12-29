@@ -11,7 +11,10 @@ public final class GitHubService {
     public internal(set) var kind: GitHubKind = .issues
     public internal(set) var isLoadingDetail = false
     public internal(set) var isConnecting = false
-    public internal(set) var restored = false
+    /// Whether it is known if an account is connected, which takes GitHub a moment to tell.
+    public private(set) var restored = false
+    /// Why it could not be told, such as when there is no network.
+    public private(set) var restoreError: String?
     public internal(set) var isReady = false
     public internal(set) var error: String?
     public internal(set) var detailError: String?
@@ -40,6 +43,7 @@ public final class GitHubService {
     @ObservationIgnored private var transport: (any GitHubHTTPTransport)?
     @ObservationIgnored var cachedDiff: (String, String)?
     @ObservationIgnored var uncertainComments = Set<String>()
+    @ObservationIgnored private var isRestoring = false
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var detailRevision = 0
     @ObservationIgnored private var loginTask: Task<Void, Never>?
@@ -78,8 +82,9 @@ public final class GitHubService {
         await restore()
     }
     public func restore() async {
-        guard isReady, !restored, let session else { return }
-        restored = true
+        guard isReady, !restored, !isRestoring, let session else { return }
+        isRestoring = true; restoreError = nil
+        defer { isRestoring = false }
         do {
             let api = try await session.api()
             let current = epoch
@@ -88,8 +93,8 @@ public final class GitHubService {
             guard epoch == current else { return }
             try validateUser(value)
             isBrowserSignIn = credentials.isBrowserSignIn
-            user = value
-        } catch is CancellationError {} catch GitHubAPIError.unauthenticated {} catch { self.error = error.localizedDescription }
+            user = value; restored = true
+        } catch is CancellationError {} catch GitHubAPIError.unauthenticated, GitHubAPIError.invalidCredential { restored = true } catch { restoreError = error.localizedDescription }
     }
     public func connect() async {
         guard !isConnecting, let transport else { return }
@@ -130,7 +135,7 @@ public final class GitHubService {
             guard epoch == expectedEpoch else { return }
             closeDetails(); inbox.reset()
             isBrowserSignIn = credentials.isBrowserSignIn
-            user = value; error = nil; connections += 1
+            user = value; restored = true; error = nil; connections += 1
         } catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
     public func disconnect() async {

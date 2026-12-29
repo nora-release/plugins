@@ -163,7 +163,6 @@
 "Stop" = "Stop";
 "Submitted a review without a comment." = "Submitted a review without a comment.";
 "Subscribed to this item" = "Subscribed to this item";
-"The token you connected with cannot read them. Sign in with GitHub, or use a classic token that has the notifications scope." = "The token you connected with cannot read them. Sign in with GitHub, or use a classic token that has the notifications scope.";
 "These are only folded away until you clear them. Pinned ones always stay." = "These are only folded away until you clear them. Pinned ones always stay.";
 "They leave your GitHub notifications and cannot be brought back from here." = "They leave your GitHub notifications and cannot be brought back from here.";
 "This will merge commit %@ into %@." = "This will merge commit %@ into %@.";
@@ -183,4 +182,5 @@
 "You commented" = "You commented";
 "You opened it" = "You opened it";
 "You're all caught up." = "You're all caught up.";
+"Your current connection cannot read them. Sign in with GitHub again, or use a classic token that has the notifications scope." = "Your current connection cannot read them. Sign in with GitHub again, or use a classic token that has the notifications scope.";
 "Your issues, reviews, and pull requests in one place." = "Your issues, reviews, and pull requests in one place.";

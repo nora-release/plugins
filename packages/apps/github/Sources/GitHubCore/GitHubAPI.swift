@@ -65,9 +65,6 @@ public struct GitHubAPI: Sendable {
     private let transport: any GitHubHTTPTransport
     public init(token: String, transport: any GitHubHTTPTransport) { self.token = token; self.transport = transport }
 
-    /// Whether GitHub may show this connection the account's notifications.
-    var canReadNotifications: Bool { GitHubCredentials(token: token).canReadNotifications }
-
     public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", headers: [String: String] = [:], decodeJSON: Bool = true) async throws -> GitHubResult {
         try Task.checkCancellation()
         guard GitHubCredentials.isValidToken(token), path.hasPrefix("/"), !path.hasPrefix("//"),

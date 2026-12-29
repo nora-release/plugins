@@ -50,10 +50,12 @@ public struct GitHubPanel: View {
 
     private var page: some View {
         Group {
-            if service.user == nil {
+            if service.user != nil {
+                GitHubInboxView(model: model.inbox, drafts: $model.commentDrafts, reconnect: { model.showsConnection = true })
+            } else if service.restored {
                 connection
             } else {
-                GitHubInboxView(model: model.inbox, drafts: $model.commentDrafts, reconnect: { model.showsConnection = true })
+                restoring
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,6 +63,19 @@ public struct GitHubPanel: View {
             GitHubConnectionDialog(service: service, isOpen: $model.showsConnection)
             GitHubMergeDialog(service: service, isOpen: $model.showsMerge)
         }
+    }
+
+    /// The account may well be connected, so nothing here asks to connect it.
+    private var restoring: some View {
+        Group {
+            if let error = service.restoreError {
+                GitHubFailure(message: error) { Task { await service.restore() } }.frame(maxWidth: 420)
+            } else {
+                Spin()
+            }
+        }
+        .padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.themed { $0.window.background })
     }
 
     private var connection: some View {

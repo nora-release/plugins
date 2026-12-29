@@ -32,6 +32,11 @@ struct GitHubInboxKeysTests {
         #expect(model.query.isEmpty && model.selection == "5")
         try await type("e", in: window, host)
         #expect(model.inbox.notifications.map(\.id) == ["4", "3", "2", "1"])
+        model.selection = nil
+        try await settle(host)
+        try await type("/", in: window, host)
+        try await type("n", in: window, host)
+        #expect(model.query == "n" && model.inbox.notifications.count == 4)
         #expect(!window.isVisible)
     }
 
@@ -54,10 +59,9 @@ struct GitHubInboxKeysTests {
     private struct InboxPage: View {
         let model: GitHubInboxModel
         @State private var drafts: [String: String] = [:]
-        @FocusState private var searchFocused: Bool
 
         var body: some View {
-            GitHubInboxView(model: model, drafts: $drafts, searchFocused: $searchFocused, reconnect: {})
+            GitHubInboxView(model: model, drafts: $drafts, reconnect: {})
         }
     }
 }

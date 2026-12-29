@@ -1,32 +1,30 @@
 import GitHubCore
+import NoraUI
 import SwiftUI
 
-/// The signed-in account and its actions. The avatar sits beside the menu, never in its label:
-/// a menu's label image becomes the native menu's image at the picture's own size.
+/// The signed-in account and its actions, under its picture.
 struct GitHubAccountMenu: View {
     let service: GitHubService
     let reconnect: () -> Void
 
     var body: some View {
-        HStack(spacing: 7) {
-            GitHubAvatar(person: service.user ?? .null, size: 24)
-                .frame(width: 24, height: 24).clipShape(Circle())
-                .accessibilityHidden(true)
-            Menu {
-                Button(GHL("Manage repository access")) { Task { await service.manageAccess() } }
-                Button(GHL("Reconnect Account"), action: reconnect)
-                Divider()
-                Button(GHL("Disconnect"), role: .destructive) { Task { await service.disconnect() } }
-            } label: {
-                Text(verbatim: "").frame(minHeight: 28, maxHeight: 28)
-                    .contentShape(Rectangle())
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
-            .frame(height: 28)
-            .help(service.user?.login ?? "")
-            .accessibilityLabel(GHL("Account"))
-            .accessibilityIdentifier("github.account")
+        DropdownMenu(items: items, placement: .bottomRight) {
+            SwiftUI.Button {} label: { GitHubAvatar(person: service.user ?? .null, size: 24).contentShape(Circle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(GHL("Account"))
+                .accessibilityValue(service.user?.login ?? "")
+                .accessibilityIdentifier("github.account")
         }
-        .frame(height: 30)
+        .frame(width: 24, height: 24)
+    }
+
+    private var items: [DropdownMenuItem] {
+        let service = service, reconnect = reconnect
+        return [
+            DropdownMenuItem(key: "access", label: GHL("Manage repository access"), icon: .folderSecurity) { Task { await service.manageAccess() } },
+            DropdownMenuItem(key: "reconnect", label: GHL("Reconnect Account"), icon: .refresh01) { reconnect() },
+            .divider(),
+            DropdownMenuItem(key: "disconnect", label: GHL("Disconnect"), icon: .logout01, danger: true) { Task { await service.disconnect() } },
+        ]
     }
 }

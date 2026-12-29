@@ -1,5 +1,8 @@
 import GitHubCore
+import Hugeicons
+import NoraUI
 import SwiftUI
+import ThemeKit
 
 /// The person's GitHub notifications: the list on the left, and what is selected on the right.
 struct GitHubInboxView: View {
@@ -9,7 +12,6 @@ struct GitHubInboxView: View {
 
     @Bindable var model: GitHubInboxModel
     @Binding var drafts: [String: String]
-    var searchFocused: FocusState<Bool>.Binding
     let reconnect: () -> Void
     @FocusState private var keysFocused: Bool
 
@@ -25,7 +27,7 @@ struct GitHubInboxView: View {
             } else if geometry.size.width >= Self.sideBySideWidth {
                 HStack(spacing: 0) {
                     list.frame(width: Self.listWidth)
-                    Rectangle().fill(GitHubPanelStyle.divider).frame(width: 1)
+                    Rectangle().fill(Color.themed { $0.content.border }).frame(width: 1)
                     detail(back: nil)
                 }
             } else if model.selected != nil {
@@ -35,17 +37,10 @@ struct GitHubInboxView: View {
             }
         }
         .background { keys }
-        .background(GitHubPanelStyle.background)
+        .background { dialogs }
         .task(id: model.service.user?["login"].text) { await inbox.activate() }
         .task(id: inbox.access == .granted) { if inbox.access == .granted { await inbox.follow() } }
         .task(id: model.selected?.id) { await model.openSelection() }
-        .sheet(item: $model.sheet) { sheet in
-            switch sheet {
-            case .cleanUp: GitHubInboxCleanUpView(inbox: inbox)
-            case .access: GitHubInboxAccessSheet(service: model.service)
-            case .cleared: GitHubInboxClearedView(inbox: inbox, open: { url in Task { try? await model.service.openURL(url) } })
-            }
-        }
         .accessibilityIdentifier("github.inbox")
     }
 
@@ -68,19 +63,29 @@ struct GitHubInboxView: View {
         guard let key = GitHubInboxKey(characters: press.characters) else { return .ignored }
         // A held key moves through the list; it never marks one after another done.
         if press.phase == .repeat, key != .next, key != .previous { return .handled }
-        if key == .search { searchFocused.wrappedValue = true } else { model.perform(key) }
+        model.perform(key)
         return .handled
+    }
+
+    @ViewBuilder private var dialogs: some View {
+        GitHubInboxCleanUpDialog(inbox: inbox, isOpen: shows(.cleanUp))
+        GitHubInboxClearedDialog(inbox: inbox, isOpen: shows(.cleared), open: { url in Task { try? await model.service.openURL(url) } })
+        GitHubInboxAccessDialog(service: model.service, isOpen: shows(.access))
+    }
+
+    private func shows(_ sheet: GitHubInboxModel.Sheet) -> Binding<Bool> {
+        Binding(get: { model.sheet == sheet }, set: { model.sheet = $0 ? sheet : nil })
     }
 
     // MARK: List
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(GHL("Inbox")).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text(GHL("Inbox")).font(.app(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             GitHubAccountMenu(service: model.service, reconnect: reconnect)
         }
-        .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
+        .padding(.horizontal, 14).frame(height: 52)
     }
 
     private var list: some View {
@@ -90,9 +95,9 @@ struct GitHubInboxView: View {
                 search
                 menu
             }
-            .padding(.leading, 14).padding(.trailing, 10)
-            filters.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 8)
-            Rectangle().fill(GitHubPanelStyle.divider).frame(height: 1)
+            .padding(.horizontal, 14)
+            filters.padding(.horizontal, 14).padding(.vertical, 8)
+            Divider()
             notices
             content
         }
@@ -100,143 +105,101 @@ struct GitHubInboxView: View {
     }
 
     private var search: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundStyle(.tertiary)
-            TextField(GHL("Search"), text: $model.query)
-                .textFieldStyle(.plain).multilineTextAlignment(.leading)
-                .focused(searchFocused)
-                .onSubmit { keysFocused = true }
-                .onExitCommand { model.query = ""; keysFocused = true }
-                .accessibilityIdentifier("github.inbox.search")
-        }
-        .font(.system(size: 12.5))
-        .padding(.horizontal, 10).frame(height: 30)
-        .background(GitHubPanelStyle.control, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(GitHubPanelStyle.controlBorder))
+        SearchBar(
+            value: $model.query, placeholder: GHL("Search"), loading: inbox.isLoading, focusRequest: model.searchRequests,
+            onSearch: { _ in keysFocused = true }
+        )
+        .onExitCommand { model.query = ""; keysFocused = true }
+        .accessibilityIdentifier("github.inbox.search")
     }
 
     private var menu: some View {
-        ZStack {
-            if inbox.isLoading { ProgressView().controlSize(.small) } else {
-                Menu {
-                    Button(GHL("Refresh")) { Task { await inbox.refresh() } }
-                    Divider()
-                    Button(GHL("Clean Up…")) { model.sheet = .cleanUp }
-                    Toggle(GHL("Show Noise"), isOn: $model.showsNoise)
-                    Button(GHL("Cleared Notifications…")) { model.sheet = .cleared }
-                    if !inbox.hiddenRepositories.isEmpty {
-                        Divider()
-                        Button(GHL("Private Repositories…")) { model.sheet = .access }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle())
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel(GHL("Inbox options"))
-            }
+        DropdownMenu(items: menuItems, placement: .bottomRight) {
+            ActionIcon(icon: .moreHorizontal, title: GHL("Inbox options"), size: .custom(blockSize: 32, borderRadius: 8, size: 16))
         }
-        .frame(width: 30, height: 30)
+    }
+
+    private func menuItems() -> [DropdownMenuItem] {
+        let model = model
+        var items: [DropdownMenuItem] = [
+            DropdownMenuItem(key: "refresh", label: GHL("Refresh"), icon: .refresh01) { Task { await model.inbox.refresh() } },
+            .divider(),
+            DropdownMenuItem(key: "cleanUp", label: GHL("Clean Up…"), icon: .clean) { model.sheet = .cleanUp },
+            .checkbox(key: "noise", label: GHL("Show Noise"), icon: .view, checked: model.showsNoise, closeOnClick: true) { model.showsNoise = $0 },
+            DropdownMenuItem(key: "cleared", label: GHL("Cleared Notifications…"), icon: .clock04) { model.sheet = .cleared },
+        ]
+        if !model.inbox.hiddenRepositories.isEmpty {
+            items += [.divider(), DropdownMenuItem(key: "access", label: GHL("Private Repositories…"), icon: GitHubIcons.security) { model.sheet = .access }]
+        }
+        return items
     }
 
     private var filters: some View {
         let counts = model.counts
-        return HStack(spacing: 2) {
-            ForEach(GitHubInboxFilter.allCases) { filter in
-                let selected = model.filter == filter
-                Button { model.filter = filter } label: {
-                    HStack(spacing: 4) {
-                        GitHubIcon(kind: filter.icon, size: 13)
-                        Text(String(counts[filter] ?? 0)).monospacedDigit()
-                    }
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(selected ? .primary : .secondary)
-                    .frame(maxWidth: .infinity).frame(height: 24)
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 6).fill(GitHubPanelStyle.selectedSegment)
-                                .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(filter.title)
-                .accessibilityLabel(filter.title)
-                .accessibilityValue(String(counts[filter] ?? 0))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("github.inbox.filter.\(filter.rawValue)")
-            }
-        }
-        .padding(3)
-        .background(GitHubPanelStyle.labelFill, in: RoundedRectangle(cornerRadius: 9))
+        return Segmented(
+            options: GitHubInboxFilter.allCases.map { filter in
+                SegmentedOption(value: filter, label: String(counts[filter] ?? 0), icon: filter.icon, title: filter.title)
+            },
+            value: $model.filter, size: .small, block: true
+        )
+        .monospacedDigit()
+        .accessibilityIdentifier("github.inbox.filter")
     }
 
     // MARK: Notices
 
     @ViewBuilder private var notices: some View {
         if let error = inbox.error {
-            notice {
-                Image(systemName: "exclamationmark.triangle")
-                Text(error).lineLimit(3).textSelection(.enabled)
-                Spacer(minLength: 4)
-                Button(GHL("Retry")) { Task { await inbox.refresh() } }.buttonStyle(.borderless)
+            notice(error, icon: .alert02, tone: .hueRed) {
+                Button(GHL("Retry"), variant: .text, size: .small) { Task { await inbox.refresh() } }
             }
         } else if let error = model.service.error {
-            notice {
-                Image(systemName: "exclamationmark.triangle")
-                Text(error).lineLimit(3).textSelection(.enabled)
-                Spacer(minLength: 4)
-                Button(GHL("Close")) { model.service.dismissError() }.buttonStyle(.borderless)
+            notice(error, icon: .alert02, tone: .hueRed) {
+                Button(GHL("Close"), variant: .text, size: .small) { model.service.dismissError() }
             }
         }
         if inbox.showsAccessNotice {
-            notice {
-                GitHubIcon(kind: .security, size: 14)
-                Text(GHL("Private repositories out of sight: \(inbox.hiddenRepositories.count)")).monospacedDigit().lineLimit(1)
-                Spacer(minLength: 4)
-                Button(GHL("Allow…")) { model.sheet = .access }.buttonStyle(.borderless)
+            notice(GHL("Private repositories out of sight: \(inbox.hiddenRepositories.count)"), icon: GitHubIcons.security) {
+                Button(GHL("Allow…"), variant: .text, size: .small) { model.sheet = .access }
                     .accessibilityIdentifier("github.inbox.access")
-                Button { inbox.hideAccessNotice() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
-                    .buttonStyle(.borderless).help(GHL("Close")).accessibilityLabel(GHL("Close"))
+                ActionIcon(icon: .cancel01, title: GHL("Close"), size: .small) { inbox.hideAccessNotice() }
             }
         }
         if let clearing = inbox.clearing {
             VStack(spacing: 0) {
-                notice {
-                    Text(GHL("Clearing \(clearing.done) of \(clearing.total)")).monospacedDigit()
-                    Spacer(minLength: 4)
-                    Button(GHL("Stop")) { inbox.stopClearing() }.buttonStyle(.borderless)
+                notice(GHL("Clearing \(clearing.done) of \(clearing.total)"), icon: .clean) {
+                    Button(GHL("Stop"), variant: .text, size: .small) { inbox.stopClearing() }
                 }
-                ProgressView(value: Double(clearing.done), total: Double(clearing.total)).progressViewStyle(.linear).controlSize(.mini).labelsHidden()
+                Progress(percent: Double(clearing.done) / Double(max(1, clearing.total)) * 100, showInfo: false, strokeWidth: 2)
             }
         } else if !inbox.noise.isEmpty, !model.showsNoise {
-            notice {
-                GitHubIcon(kind: .clean, size: 14)
-                Text(GHL("\(inbox.noise.count) folded away as noise")).monospacedDigit().lineLimit(1)
-                Spacer(minLength: 4)
-                Button(GHL("Clean Up…")) { model.sheet = .cleanUp }.buttonStyle(.borderless)
+            notice(GHL("\(inbox.noise.count) folded away as noise"), icon: .clean) {
+                Button(GHL("Clean Up…"), variant: .text, size: .small) { model.sheet = .cleanUp }
                     .accessibilityIdentifier("github.inbox.cleanUp")
             }
         }
     }
 
-    private func notice(@ViewBuilder content: () -> some View) -> some View {
-        HStack(spacing: 8, content: content)
-            .font(.system(size: 12)).foregroundStyle(.secondary)
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(GitHubPanelStyle.labelFill.opacity(0.6))
+    /// A line over the list; more of them stack without taking its place.
+    private func notice(_ message: String, icon: Hugeicon, tone: Color = .textSecondary, @ViewBuilder actions: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            Icon(icon, size: 14, color: tone)
+            Text(message).monospacedDigit().lineLimit(3).textSelection(.enabled)
+            Spacer(minLength: 0)
+            HStack(spacing: 2, content: actions)
+        }
+        .font(.app(size: 12)).foregroundStyle(.textSecondary)
+        .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 5)
+        .background(Color.themed { $0.content.controlBackground })
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     @ViewBuilder private var content: some View {
         if inbox.notifications.isEmpty, inbox.isLoading || inbox.access == .unknown, inbox.error == nil {
             GitHubSkeleton(rows: 6, sidebar: true, inset: 16).frame(maxHeight: .infinity, alignment: .top)
         } else if model.groups.isEmpty {
-            VStack(spacing: 10) {
-                GitHubIcon(kind: .inbox, size: 28).foregroundStyle(.tertiary)
-                Text(model.query.isEmpty && model.filter == .all ? GHL("You're all caught up.") : GHL("No matching notifications."))
-                    .font(.system(size: 14, weight: .semibold))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Empty(model.query.isEmpty && model.filter == .all ? GHL("You're all caught up.") : GHL("No matching notifications."), icon: .inbox)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             GitHubInboxList(model: model, focus: { keysFocused = true })
         }
@@ -248,13 +211,8 @@ struct GitHubInboxView: View {
         if let selected = model.selected {
             GitHubInboxDetailView(model: model, notification: selected, drafts: $drafts, back: back)
         } else {
-            VStack(spacing: 10) {
-                GitHubIcon(kind: .inbox, size: 30).foregroundStyle(.tertiary)
-                Text(GHL("Select a notification")).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
-                Text(GHL("J and K move, E marks as done, S pins, M mutes.")).font(.system(size: 12)).foregroundStyle(.tertiary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(GitHubPanelStyle.detail)
+            Empty(GHL("Select a notification"), description: GHL("J and K move, E marks as done, S pins, M mutes."), icon: .inbox)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .onTapGesture { keysFocused = true }
         }

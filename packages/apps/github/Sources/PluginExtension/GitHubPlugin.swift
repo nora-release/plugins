@@ -42,7 +42,7 @@ final class GitHubPlugin: NSObject, AppExtension {
             Task { @MainActor in await runtime.connect(host) }
         })
         return PrimitiveAppExtensionScene(id: GitHubPanelRuntime.panelID,
-            content: { GitHubPanel(service: runtime.model) }, onConnection: { service.accept(connection: $0) })
+            content: { GitHubThemedPanel(service: runtime.model) }, onConnection: { service.accept(connection: $0) })
     }
 
     fileprivate static func configure(_ model: GitHubService, host: NoraPluginHostClient) {
@@ -57,6 +57,16 @@ final class GitHubPlugin: NSObject, AppExtension {
         let inbox = GitHubCommandInbox(api: { try await model.inboxAPIForCommands() }, onDone: { ids in await panel.model?.inbox.forget(ids) })
         let commands = GitHubCommands(api: try await model.apiForCommands(), inbox: inbox)
         return try NoraPluginResponse(result: await commands.execute(commandID: input.commandID, arguments: input.arguments))
+    }
+}
+
+/// The panel in the theme Nora is in.
+private struct GitHubThemedPanel: View {
+    let service: GitHubService
+    private let store = NoraThemeStore.shared
+
+    var body: some View {
+        GitHubPanel(service: service, theme: store.theme?.id, isDark: store.theme?.isDark)
     }
 }
 
@@ -79,17 +89,21 @@ private final class GitHubPanelRuntime {
         await model.activate()
     }
 
+    private func tone(of status: GitHubThreadState.Status) -> NoraPluginPanelTone {
+        switch status {
+        case .merged: .purple
+        case .closed: .danger
+        case .draft: .muted
+        case .open: .success
+        }
+    }
+
     private func present() async {
         guard let host else { return }
         let item = model.detail
-        let status: NoraPluginPanelStatus?
-        if let item {
-            let merged = item["merged"].bool == true || !item["merged_at"].isNull
-            let closed = item["state"].text == "closed", draft = item["draft"].bool == true
-            status = NoraPluginPanelStatus(title: merged ? GitHubLocalization.text("Merged") : closed ? GitHubLocalization.text("Closed") : draft ? GitHubLocalization.text("Draft") : GitHubLocalization.text("Open"),
-                systemImage: merged ? "arrow.triangle.merge" : model.kind == .issues ? "questionmark.bubble" : "arrow.triangle.pull",
-                tone: merged ? .purple : closed ? .danger : draft ? .muted : .success, iconSVG: GitHubNativeIcon.svg(for: item))
-        } else { status = nil }
+        let status = item.map { item in
+            NoraPluginPanelStatus(title: item.status.title, systemImage: "circle", tone: tone(of: item.status), iconSVG: GitHubNativeIcon.svg(for: item))
+        }
         var actions: [NoraPluginPanelAction] = []
         if item != nil {
             actions.append(NoraPluginPanelAction(id: "handoff", title: GitHubLocalization.text("Give to Nora"), systemImage: "sparkles", isPrimary: true))

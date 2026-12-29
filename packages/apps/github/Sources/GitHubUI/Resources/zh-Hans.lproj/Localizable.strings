@@ -19,10 +19,8 @@
 "Assigned to you" = "分配给你";
 "Assignees" = "负责人";
 "Back to Inbox" = "返回收件箱";
-"Binary files differ" = "二进制文件有变更";
 "Cancel run" = "取消运行";
 "Cancel" = "取消";
-"Caution" = "注意";
 "Changed the base branch" = "修改了目标分支";
 "Changed the title" = "修改了标题";
 "Changes requested" = "请求修改";
@@ -41,14 +39,11 @@
 "Close" = "关闭";
 "Closed this item" = "关闭了此条目";
 "Closed" = "已关闭";
-"Code" = "代码";
 "Collaborator" = "协作者";
-"Collapsed" = "已折叠";
 "Combine all changes into one commit." = "将所有变更合为一个提交。";
 "Comment" = "发送留言";
 "Commit statuses" = "提交状态";
 "Commits" = "提交";
-"Completed" = "已完成";
 "Confirm merge" = "确认合并";
 "Connect GitHub" = "连接 GitHub";
 "Connect" = "连接";
@@ -73,7 +68,6 @@
 "Enabled automatic merge" = "启用了自动合并";
 "Enter this code on GitHub:" = "在 GitHub 输入此验证码：";
 "Everything else" = "其他";
-"Expanded" = "已展开";
 "Files changed" = "文件";
 "Force-pushed the base branch" = "强制更新了目标分支";
 "Force-pushed the source branch" = "强制更新了来源分支";
@@ -84,10 +78,8 @@
 "GitHub, in Nora" = "GitHub，尽在 Nora";
 "Give to Nora" = "交给 Nora";
 "Image unavailable" = "图片无法加载";
-"Important" = "重要";
 "Inbox" = "收件箱";
 "Inbox options" = "收件箱选项";
-"Incomplete" = "未完成";
 "Invitation" = "邀请";
 "Issue" = "Issue";
 "Issues" = "Issues";
@@ -95,7 +87,6 @@
 "J and K move, E marks as done, S pins, M mutes." = "J 和 K 上下移动，E 标为完成，S 置顶，M 静音。";
 "Keep all commits and add a merge commit." = "保留所有提交，并创建一个合并提交。";
 "Labels" = "标签";
-"Leave a comment" = "写下留言";
 "Leave a comment…" = "写下你的留言…";
 "Let Nora see your private repositories" = "让 Nora 看到你的私有仓库";
 "Loading GitHub content" = "正在加载 GitHub 内容";
@@ -121,7 +112,6 @@
 "No checks for this commit." = "此提交没有检查。";
 "No comment provided." = "未附加留言。";
 "No description provided." = "暂无描述。";
-"No diff content is available for this file." = "此文件没有可显示的变更内容。";
 "No labels" = "暂无标签";
 "No matching notifications." = "没有匹配的通知。";
 "No merge methods are available for this repository." = "此仓库没有可用的合并方式。";
@@ -129,7 +119,6 @@
 "No reviewers" = "暂无审查人";
 "No text changes are available for this file." = "此文件没有可显示的文本变更。";
 "Nora cannot see %@ yet" = "Nora 还看不到 %@";
-"Note" = "提示";
 "Nothing cleared yet." = "还没有清除过通知。";
 "Once for each account or organization: %@." = "每个账号或组织各装一次：%@。";
 "Once for every repository. Open the inbox's token on GitHub, tick repo and save; the token stays the same. It then reaches your code too." = "一次管所有仓库。在 GitHub 打开收件箱用的令牌，勾上 repo 并保存，令牌不会变。之后它也能访问你的代码。";
@@ -144,12 +133,10 @@
 "Pin" = "置顶";
 "Pinned" = "已置顶";
 "Pinned this item" = "置顶了此条目";
-"Preparing preview…" = "正在准备预览…";
 "Preview" = "预览";
 "Private repositories Nora cannot see: %lld. Their issues and pull requests stay empty, and finished ones are not folded away." = "Nora 看不到 %lld 个私有仓库。它们的 Issues 和 PR 打不开，已经结束的也不会收起来。";
 "Private Repositories…" = "私有仓库…";
 "Private repositories out of sight: %lld" = "看不到的私有仓库：%lld 个";
-"Pull request" = "PR";
 "Pull requests" = "PR";
 "Re-run" = "重新运行";
 "Reconnect Account" = "重新连接账号";
@@ -178,12 +165,10 @@
 "Stop" = "停止";
 "Submitted a review without a comment." = "已提交审查，没有附加留言。";
 "Subscribed to this item" = "订阅了此条目";
-"Task" = "任务";
 "Then paste it here" = "然后粘贴到这里";
 "These are only folded away until you clear them. Pinned ones always stay." = "这些通知只是先收起来，点清除后才会真的移除。置顶的始终保留。";
 "They leave your GitHub notifications and cannot be brought back from here." = "它们会从 GitHub 通知中移除，这里无法恢复。";
 "This will merge commit %@ into %@." = "将把提交 %@ 合并到 %@。";
-"Tip" = "建议";
 "Transferred this item" = "转移了此条目";
 "Unassigned" = "取消指派";
 "Unified diff" = "统一显示变更";
@@ -193,7 +178,6 @@
 "Unsubscribed from this item" = "取消订阅了此条目";
 "Use a personal access token" = "使用 personal access token";
 "Waiting for access…" = "等待开通…";
-"Warning" = "警告";
 "Watching" = "关注中";
 "Workflow run" = "工作流运行";
 "Write" = "编辑";

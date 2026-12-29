@@ -1,8 +1,9 @@
 import GitHubCore
+import NoraUI
 import SwiftUI
 
 /// The picture of the account that owns a repository, a person or an organization, in a rounded square;
-/// the repository's tinted initial stands in until it loads, or when it can't.
+/// the repository's initials stand in until it loads, or when it can't.
 struct GitHubRepositoryOwnerAvatar: View {
     let repository: String
     var size: CGFloat = 22
@@ -11,17 +12,11 @@ struct GitHubRepositoryOwnerAvatar: View {
     var url: URL? { GitHubImages.url(login: owner, avatarURL: nil) }
 
     var body: some View {
-        GitHubRemoteImage(url: url) {
-            Text(String(repository.repositoryParts.name.first { $0.isLetter || $0.isNumber } ?? "#").uppercased())
-                .font(.system(size: size * 0.5, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.78))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(GitHubPanelStyle.tint(for: repository))
+        GitHubRemoteImage(url: url) { picture in
+            Avatar(title: owner, size: size) { Image(nsImage: picture).resizable().scaledToFill() }
+        } placeholder: {
+            Avatar(title: repository.repositoryParts.name, size: size, fallbackVariant: .initials)
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.27))
-        .overlay(RoundedRectangle(cornerRadius: size * 0.27).strokeBorder(GitHubPanelStyle.cardBorder))
-        .help(owner)
         .accessibilityHidden(true)
     }
 }

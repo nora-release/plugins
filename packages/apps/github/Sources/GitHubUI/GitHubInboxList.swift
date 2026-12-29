@@ -1,5 +1,7 @@
 import GitHubCore
+import NoraUI
 import SwiftUI
+import ThemeKit
 
 /// The inbox's notifications, by repository.
 struct GitHubInboxList: View {
@@ -26,13 +28,40 @@ struct GitHubInboxList: View {
                 if let id { scroll.scrollTo(id) }
             }
         }
-        .confirmationDialog(GHL("Mark everything here as done?"), isPresented: Binding(get: { clearingRepository != nil }, set: { if !$0 { clearingRepository = nil } }),
-                            presenting: clearingRepository) { group in
-            Button(GHL("Mark \(group.notifications.count) as Done"), role: .destructive) { model.inbox.clear(group.notifications) }
-        } message: { group in
-            Text(GHL("They leave your GitHub notifications and cannot be brought back from here.") + (group.repository.map { "\n\($0)" } ?? ""))
+        .background {
+            GitHubClearRepositoryDialog(group: clearingRepository, clear: { model.inbox.clear($0.notifications) }, close: { clearingRepository = nil })
         }
         .accessibilityIdentifier("github.inbox.list")
+    }
+}
+
+/// Asks before a whole repository's notifications leave GitHub.
+private struct GitHubClearRepositoryDialog: View {
+    let group: GitHubInboxGroup?
+    let clear: (GitHubInboxGroup) -> Void
+    let close: () -> Void
+    /// Kept while the dialog closes, when there is no repository any more.
+    @State private var shown: GitHubInboxGroup?
+
+    var body: some View {
+        let shown = group ?? shown
+        Modal(
+            open: group != nil, title: GHL("Mark everything here as done?"), width: 420,
+            okText: GHL("Mark \(shown?.notifications.count ?? 0) as Done"), cancelText: GHL("Cancel"), okDanger: true,
+            onOk: {
+                if let group { clear(group) }
+                close()
+            },
+            onCancel: close
+        ) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let repository = shown?.repository { Text(repository).font(.app(size: 13, weight: .medium)) }
+                Text(GHL("They leave your GitHub notifications and cannot be brought back from here."))
+                    .font(.app(size: 13)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onChange(of: group) { _, group in if let group { self.shown = group } }
     }
 }
 
@@ -46,23 +75,22 @@ private struct GitHubInboxGroupHeader: View {
             if let repository = group.repository {
                 let parts = repository.repositoryParts
                 GitHubRepositoryOwnerAvatar(repository: repository, size: 18)
-                (Text(parts.owner + "/").foregroundStyle(.secondary).fontWeight(.regular) + Text(parts.name))
+                (Text(parts.owner + "/").foregroundStyle(.textSecondary).fontWeight(.regular) + Text(parts.name))
                     .lineLimit(1).truncationMode(.middle)
             } else {
-                GitHubIcon(kind: .pin, size: 14).foregroundStyle(.secondary).frame(width: 18, height: 18)
+                Icon(.pin, size: 14, color: .textSecondary).frame(width: 18, height: 18)
                 Text(GHL("Pinned"))
             }
-            Text(String(group.notifications.count)).fontWeight(.regular).monospacedDigit().foregroundStyle(.tertiary)
+            Text(String(group.notifications.count)).fontWeight(.regular).monospacedDigit().foregroundStyle(.textTertiary)
             Spacer(minLength: 0)
             if group.repository != nil {
-                GitHubInboxButton(icon: .done, title: GHL("Mark all as done"), action: clear).opacity(hovering ? 1 : 0)
+                GitHubIconButton(icon: .tick02, title: GHL("Mark all as done"), action: clear).opacity(hovering ? 1 : 0)
             }
         }
-        .font(.system(size: 12, weight: .semibold))
+        .font(.app(size: 12, weight: .semibold))
         .padding(.leading, 8).padding(.trailing, 4).padding(.top, 10).frame(height: 38)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .help(group.repository ?? "")
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isHeader)
     }
@@ -82,27 +110,25 @@ struct GitHubInboxRow: View {
 
     var body: some View {
         let noise = inbox.noise[notification.id]
-        HStack(alignment: .top, spacing: 9) {
-            GitHubIcon(kind: notification.icon(state: state), size: 15)
-                .foregroundStyle(tint).frame(width: 18, height: 18)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(notification.title)
-                    .font(.system(size: 12.5, weight: .medium)).lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(details(noise: noise))
-                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+        ContextMenuTrigger(items: menu) {
+            HStack(alignment: .top, spacing: 9) {
+                Icon(notification.icon(state: state), size: 15, color: state?.status.color ?? .textSecondary).frame(width: 18, height: 18)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(notification.title)
+                        .font(.app(size: 13, weight: .medium)).lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(details(noise: noise))
+                        .font(.app(size: 11)).foregroundStyle(.textSecondary).lineLimit(1).truncationMode(.tail)
+                }
+                .opacity(noise == nil ? 1 : 0.55)
             }
-            .opacity(noise == nil ? 1 : 0.55)
+            .padding(8)
+            .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(alignment: .topTrailing) { buttons }
+            .contentShape(Rectangle())
+            .onTapGesture { model.selection = notification.id; focus() }
+            .onHover { hovering = $0 }
         }
-        .padding(.horizontal, 8).padding(.vertical, 8)
-        .background(isSelected ? GitHubPanelStyle.selectedRow : hovering ? GitHubPanelStyle.labelFill.opacity(0.7) : .clear,
-                    in: RoundedRectangle(cornerRadius: 8))
-        .overlay(alignment: .topTrailing) { buttons }
-        .contentShape(RoundedRectangle(cornerRadius: 8))
-        .onTapGesture { model.selection = notification.id; focus() }
-        .onHover { hovering = $0 }
-        .contextMenu { menu }
-        .help(notification.title)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.selection = notification.id }
@@ -110,66 +136,43 @@ struct GitHubInboxRow: View {
         .accessibilityIdentifier("github.inbox.row.\(notification.id)")
     }
 
-    /// Over the title's end, on the row's own ground, so nothing moves under the pointer.
+    private var fill: Color {
+        if isSelected { return .themed { $0.content.controlHover } }
+        return hovering ? .themed { $0.content.controlBackground } : .clear
+    }
+
+    /// Over the title's end, on a ground of their own, so nothing moves under the pointer.
     @ViewBuilder private var buttons: some View {
         if hovering || isPinned {
             HStack(spacing: 2) {
-                GitHubInboxButton(icon: isPinned && hovering ? .unpin : .pin, title: isPinned ? GHL("Unpin") : GHL("Pin")) { inbox.togglePin(notification.id) }
-                if hovering { GitHubInboxButton(icon: .done, title: GHL("Mark as Done"), action: done) }
+                GitHubIconButton(icon: isPinned && hovering ? .pinOff : .pin, title: isPinned ? GHL("Unpin") : GHL("Pin")) { inbox.togglePin(notification.id) }
+                if hovering { GitHubIconButton(icon: .tick02, title: GHL("Mark as Done"), action: done) }
             }
             .padding(2)
-            .background(hovering ? AnyShapeStyle(GitHubPanelStyle.card) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7))
+            .background(hovering ? Color.themed { $0.content.surface } : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .padding(4)
         }
     }
 
-    @ViewBuilder private var menu: some View {
-        Button(GHL("Mark as Done"), action: done)
-        Button(isPinned ? GHL("Unpin") : GHL("Pin")) { inbox.togglePin(notification.id) }
-        Button(GHL("Mute Thread")) { Task { await model.mute(notification.id) } }
-        Divider()
+    private func menu() -> [DropdownMenuItem] {
+        let model = model, notification = notification
+        var items = [
+            DropdownMenuItem(key: "done", label: GHL("Mark as Done"), icon: .tick02) { Task { await model.markDone(notification.id) } },
+            DropdownMenuItem(key: "pin", label: isPinned ? GHL("Unpin") : GHL("Pin"), icon: isPinned ? .pinOff : .pin) { model.inbox.togglePin(notification.id) },
+            DropdownMenuItem(key: "mute", label: GHL("Mute Thread"), icon: .notificationOff01) { Task { await model.mute(notification.id) } },
+            .divider(),
+        ]
         if notification.number != nil {
-            Button(GHL("Give to Nora")) { Task { await model.handOff(notification) } }
+            items.append(DropdownMenuItem(key: "handoff", label: GHL("Give to Nora"), icon: .sparkles) { Task { await model.handOff(notification) } })
         }
-        Button(GHL("Open on GitHub")) { Task { await model.openOnGitHub(notification) } }
+        items.append(DropdownMenuItem(key: "open", label: GHL("Open on GitHub"), icon: .linkSquare02) { Task { await model.openOnGitHub(notification) } })
+        return items
     }
 
     private func done() { Task { await model.markDone(notification.id) } }
 
-    private var tint: Color {
-        switch state?.status {
-        case .merged: .purple
-        case .closed: .red
-        case .draft: .secondary
-        case .open: GitHubPanelStyle.open
-        case nil: .secondary
-        }
-    }
-
     private func details(noise: GitHubNoiseRule?) -> String {
         [namesRepository ? notification.repository : nil, notification.number.map { "#\($0)" }, noise?.title ?? notification.reasonTitle,
          GitHubDateText.short(notification.updatedAt)].compactMap(\.self).joined(separator: " · ")
-    }
-}
-
-/// A small icon button of the inbox.
-struct GitHubInboxButton: View {
-    let icon: GitHubIconKind
-    let title: String
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            GitHubIcon(kind: icon, size: 15)
-                .foregroundStyle(hovering ? .primary : .secondary)
-                .frame(width: 26, height: 24)
-                .background(hovering ? GitHubPanelStyle.labelFill : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(title)
-        .accessibilityLabel(title)
     }
 }

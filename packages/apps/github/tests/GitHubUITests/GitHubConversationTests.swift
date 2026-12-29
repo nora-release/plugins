@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import GitHubCore
 import Testing
 @testable import GitHubUI
@@ -65,7 +64,7 @@ struct GitHubConversationTests {
         ![Screenshot](https://example.com/image.png)
         """)
         #expect(blocks.contains { if case .table = $0 { true } else { false } })
-        #expect(blocks.contains { if case .taskList = $0 { true } else { false } })
+        #expect(blocks.contains { if case let .list(_, items) = $0 { items.map(\.isDone) == [true] } else { false } })
         #expect(blocks.contains { if case .disclosure = $0 { true } else { false } })
         #expect(blocks.contains { if case .image = $0 { true } else { false } })
     }
@@ -88,50 +87,8 @@ struct GitHubConversationTests {
         #expect(image == [.image(source: "https://example.com/image.png", alt: "Screenshot")])
     }
 
-    @Test func markdownRetainsNativeLinksAndOmitsExecutableHTML() {
-        let text = GitHubMarkdownDocument.inline("[Pull request](https://github.com/team/repo/pull/1)")
-        #expect(text.runs.first?.link?.absoluteString == "https://github.com/team/repo/pull/1")
+    @Test func markdownOmitsExecutableHTML() {
         let blocks = GitHubMarkdownDocument.parse("<script>alert('untrusted')</script>\n\nSafe content")
         #expect(blocks == [.paragraph("Safe content")])
-    }
-
-    @Test func fullPullRequestDiffCanRecoverAnOmittedFilePatch() {
-        let source = """
-        diff --git a/first.swift b/first.swift
-        --- a/first.swift
-        +++ b/first.swift
-        @@ -1 +1 @@
-        -old
-        +new
-        diff --git a/second.swift b/second.swift
-        --- a/second.swift
-        +++ b/second.swift
-        @@ -1 +1 @@
-        -before
-        +after
-        """
-        let document = GitHubDiffDocument.parse(source)
-        #expect(document.patch(fileName: "second.swift") == "@@ -1 +1 @@\n-before\n+after")
-        #expect(document.patch(fileName: "unknown.swift") == nil)
-    }
-
-    @MainActor @Test func bundledSwiftShikiProducesNativeSyntaxColors() {
-        let code = #"{"version": 1, "enabled": true}"#
-        let highlighted = GitHubCodeHighlighter().attributedString(code: code, language: "json")
-        var hasSyntaxColor = false
-        highlighted.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: highlighted.length)) { color, _, _ in
-            if let color = color as? NSColor, color != .labelColor { hasSyntaxColor = true }
-        }
-        #expect(highlighted.string == code)
-        #expect(hasSyntaxColor)
-    }
-
-    @Test func diffMaintainsOldAndNewLineNumbersAcrossChanges() {
-        let document = GitHubDiffDocument.parse("@@ -8,3 +8,3 @@\n context\n-old\n+new\n tail\n")
-        let lines = document.files.flatMap(\.hunks).flatMap(\.lines)
-        #expect(lines.count == 4)
-        #expect(lines[1].oldNumber == 9 && lines[1].newNumber == nil)
-        #expect(lines[2].newNumber == 9 && lines[2].oldNumber == nil)
-        #expect(lines[3].oldNumber == 10 && lines[3].newNumber == 10)
     }
 }

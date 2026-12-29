@@ -19,10 +19,8 @@
 "Assigned to you" = "Assigned to you";
 "Assignees" = "Assignees";
 "Back to Inbox" = "Back to Inbox";
-"Binary files differ" = "Binary files differ";
 "Cancel run" = "Cancel run";
 "Cancel" = "Cancel";
-"Caution" = "Caution";
 "Changed the base branch" = "Changed the base branch";
 "Changed the title" = "Changed the title";
 "Changes requested" = "Changes requested";
@@ -41,14 +39,11 @@
 "Close" = "Close";
 "Closed this item" = "Closed this item";
 "Closed" = "Closed";
-"Code" = "Code";
 "Collaborator" = "Collaborator";
-"Collapsed" = "Collapsed";
 "Combine all changes into one commit." = "Combine all changes into one commit.";
 "Comment" = "Comment";
 "Commit statuses" = "Commit statuses";
 "Commits" = "Commits";
-"Completed" = "Completed";
 "Confirm merge" = "Confirm merge";
 "Connect GitHub" = "Connect GitHub";
 "Connect" = "Connect";
@@ -73,7 +68,6 @@
 "Enabled automatic merge" = "Enabled automatic merge";
 "Enter this code on GitHub:" = "Enter this code on GitHub:";
 "Everything else" = "Everything else";
-"Expanded" = "Expanded";
 "Files changed" = "Files changed";
 "Force-pushed the base branch" = "Force-pushed the base branch";
 "Force-pushed the source branch" = "Force-pushed the source branch";
@@ -84,10 +78,8 @@
 "GitHub, in Nora" = "GitHub, in Nora";
 "Give to Nora" = "Give to Nora";
 "Image unavailable" = "Image unavailable";
-"Important" = "Important";
 "Inbox" = "Inbox";
 "Inbox options" = "Inbox options";
-"Incomplete" = "Incomplete";
 "Invitation" = "Invitation";
 "Issue" = "Issue";
 "Issues" = "Issues";
@@ -95,7 +87,6 @@
 "J and K move, E marks as done, S pins, M mutes." = "J and K move, E marks as done, S pins, M mutes.";
 "Keep all commits and add a merge commit." = "Keep all commits and add a merge commit.";
 "Labels" = "Labels";
-"Leave a comment" = "Leave a comment";
 "Leave a comment…" = "Leave a comment…";
 "Let Nora see your private repositories" = "Let Nora see your private repositories";
 "Loading GitHub content" = "Loading GitHub content";
@@ -121,7 +112,6 @@
 "No checks for this commit." = "No checks for this commit.";
 "No comment provided." = "No comment provided.";
 "No description provided." = "No description provided.";
-"No diff content is available for this file." = "No diff content is available for this file.";
 "No labels" = "No labels";
 "No matching notifications." = "No matching notifications.";
 "No merge methods are available for this repository." = "No merge methods are available for this repository.";
@@ -129,7 +119,6 @@
 "No reviewers" = "No reviewers";
 "No text changes are available for this file." = "No text changes are available for this file.";
 "Nora cannot see %@ yet" = "Nora cannot see %@ yet";
-"Note" = "Note";
 "Nothing cleared yet." = "Nothing cleared yet.";
 "Once for each account or organization: %@." = "Once for each account or organization: %@.";
 "Once for every repository. Open the inbox's token on GitHub, tick repo and save; the token stays the same. It then reaches your code too." = "Once for every repository. Open the inbox's token on GitHub, tick repo and save; the token stays the same. It then reaches your code too.";
@@ -144,12 +133,10 @@
 "Pin" = "Pin";
 "Pinned" = "Pinned";
 "Pinned this item" = "Pinned this item";
-"Preparing preview…" = "Preparing preview…";
 "Preview" = "Preview";
 "Private repositories Nora cannot see: %lld. Their issues and pull requests stay empty, and finished ones are not folded away." = "Private repositories Nora cannot see: %lld. Their issues and pull requests stay empty, and finished ones are not folded away.";
 "Private Repositories…" = "Private Repositories…";
 "Private repositories out of sight: %lld" = "Private repositories out of sight: %lld";
-"Pull request" = "Pull request";
 "Pull requests" = "Pull requests";
 "Re-run" = "Re-run";
 "Reconnect Account" = "Reconnect Account";
@@ -178,12 +165,10 @@
 "Stop" = "Stop";
 "Submitted a review without a comment." = "Submitted a review without a comment.";
 "Subscribed to this item" = "Subscribed to this item";
-"Task" = "Task";
 "Then paste it here" = "Then paste it here";
 "These are only folded away until you clear them. Pinned ones always stay." = "These are only folded away until you clear them. Pinned ones always stay.";
 "They leave your GitHub notifications and cannot be brought back from here." = "They leave your GitHub notifications and cannot be brought back from here.";
 "This will merge commit %@ into %@." = "This will merge commit %@ into %@.";
-"Tip" = "Tip";
 "Transferred this item" = "Transferred this item";
 "Unassigned" = "Unassigned";
 "Unified diff" = "Unified diff";
@@ -193,7 +178,6 @@
 "Unsubscribed from this item" = "Unsubscribed from this item";
 "Use a personal access token" = "Use a personal access token";
 "Waiting for access…" = "Waiting for access…";
-"Warning" = "Warning";
 "Watching" = "Watching";
 "Workflow run" = "Workflow run";
 "Write" = "Write";

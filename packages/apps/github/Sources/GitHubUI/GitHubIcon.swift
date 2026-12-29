@@ -1,55 +1,62 @@
-import SwiftUI
 import GitHubCore
+import Hugeicons
+import SwiftUI
+import ThemeKit
 
-enum GitHubIconKind: String {
-    case issue, commit, discussion, checks, files, open, draft, closed, merged
-    case inbox, participating, release, security, bell, done, pin, unpin, mute, clean, back, history
+/// The icons of what GitHub has, the same wherever each is shown.
+enum GitHubIcons {
+    static let issue = Hugeicon.quiz05
+    static let pullRequest = Hugeicon.gitPullRequest
+    static let discussion = Hugeicon.bubbleChat
+    static let commit = Hugeicon.gitCommit
+    static let checks = Hugeicon.checkList
+    static let files = Hugeicon.fileDiff
+    static let release = Hugeicon.package
+    static let security = Hugeicon.securityCheck
+    static let other = Hugeicon.notification01
+}
 
-    var paths: [String] {
+/// How an issue or a pull request stands, as GitHub marks it.
+extension GitHubThreadState.Status {
+    func icon(isPullRequest: Bool) -> Hugeicon {
+        guard isPullRequest else { return GitHubIcons.issue }
+        return switch self {
+        case .open: GitHubIcons.pullRequest
+        case .draft: .gitPullRequestDraft
+        case .closed: .gitPullRequestClosed
+        case .merged: .gitMerge
+        }
+    }
+
+    var color: Color {
         switch self {
-        case .issue: ["M8.5 7.5c0-1.013.895-2 2-2s2 .82 2 1.833c0 .365-.116.705-.317.991C11.585 9.176 10.5 9.987 10.5 11", "M10.5 13.5h.009", "M8 19.5c1.05.87 2.315 1.424 3.764 1.519c1.141.075 2.333.075 3.473 0a4 4 0 0 0 1.188-.268c.41-.167.614-.25.719-.237c.104.012.255.122.557.342c.533.388 1.204.666 2.2.643c.503-.012.755-.019.867-.208c.113-.19-.027-.452-.308-.977c-.39-.728-.636-1.561-.262-2.229c.643-.954 1.19-2.083 1.27-3.303c.043-.655.043-1.334 0-1.99A6.7 6.7 0 0 0 20.9 10.5", "M12.237 17.019a6.685 6.685 0 0 0 6.23-6.237c.044-.655.044-1.334 0-1.99a6.685 6.685 0 0 0-6.23-6.236a27 27 0 0 0-3.473 0a6.686 6.686 0 0 0-6.232 6.237a15 15 0 0 0 0 1.99c.08 1.22.627 2.349 1.27 3.302c.374.668.127 1.501-.262 2.23c-.28.524-.42.786-.308.976c.113.19.364.195.868.208c.995.024 1.666-.255 2.199-.643c.302-.22.453-.33.557-.342s.31.07.72.237c.368.15.795.242 1.188.268c1.139.075 2.33.075 3.473 0Z"]
-        case .commit: ["M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M9 12H3m12 0h6"]
-        case .discussion: ["M7.5 12h6m-6-4h3m-2 12c1.05.87 2.315 1.424 3.764 1.519c1.141.075 2.333.075 3.473 0a4 4 0 0 0 1.188-.268c.41-.167.614-.25.719-.237c.104.012.255.122.557.342c.533.388 1.204.666 2.2.643c.503-.012.755-.019.867-.208c.113-.19-.027-.452-.308-.977c-.39-.728-.636-1.561-.262-2.229c.643-.954 1.19-2.083 1.27-3.303c.043-.655.043-1.334 0-1.99A6.7 6.7 0 0 0 21.4 11", "M12.345 17.487c3.556-.234 6.388-3.08 6.62-6.653c.046-.699.046-1.423 0-2.122c-.232-3.572-3.064-6.418-6.62-6.652c-1.213-.08-2.48-.08-3.69 0c-3.556.234-6.388 3.08-6.62 6.652c-.046.7-.046 1.423 0 2.122c.084 1.302.665 2.506 1.349 3.524c.397.712.135 1.6-.279 2.377c-.298.56-.447.84-.327 1.042s.387.209.922.221c1.057.026 1.77-.271 2.336-.685c.321-.234.482-.351.593-.365c.11-.013.328.075.763.253c.392.16.846.258 1.263.286c1.21.08 2.477.08 3.69 0Z"]
-        case .checks: ["M11 6h10m-10 6h10m-10 6h10", "M3 7.393S4 8.045 4.5 9C4.5 9 6 5.25 8 4M3 18.393S4 19.045 4.5 20c0 0 1.5-3.75 3.5-5"]
-        case .files: ["M5.993 12v6M9 14.992H3M3 22h6m4 0c3.771 0 5.657 0 6.828-1.172S21 17.771 21 14v-3.343c0-.818 0-1.226-.152-1.594c-.152-.367-.441-.657-1.02-1.235l-4.736-4.736c-.499-.499-.748-.748-1.058-.896a2 2 0 0 0-.197-.082C13.514 2 13.161 2 12.456 2c-3.245 0-4.868 0-5.967.886a4 4 0 0 0-.603.603C5.144 4.41 5.023 5.7 5.004 8M14 2.5V3c0 2.828 0 4.243.879 5.121C15.757 9 17.172 9 20 9h.5"]
-        case .open: ["M6 8v8m12 0v-4c0-2.828 0-4.243-.879-5.121C16.243 6 14.828 6 12 6h-1m0 0c0-.7 1.994-2.008 2.5-2.5M11 6c0 .7 1.994 2.008 2.5 2.5", "M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"]
-        case .draft: ["M6 8v8", "M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M18.125 11H18m.25 0a.25.25 0 1 1-.5 0a.25.25 0 0 1 .5 0Zm-.125-5H18m.25 0a.25.25 0 1 1-.5 0a.25.25 0 0 1 .5 0Z"]
-        case .closed: ["M6 8v8m12-5v5", "M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "m20 4l-2 2m0 0l-2 2m2-2l2 2m-2-2l-2-2"]
-        case .merged: ["M7 20a2 2 0 1 0 0-4a2 2 0 0 0 0 4ZM7 8a2 2 0 1 0 0-4a2 2 0 0 0 0 4Zm10 6a2 2 0 1 0 0-4a2 2 0 0 0 0 4Z", "M7.021 8.28v7.127m7.39-3.402H10.02c-1.097 0-3.157-.88-3-3.225"]
-        case .inbox: ["M2.5 12c0-4.478 0-6.718 1.391-8.109S7.521 2.5 12 2.5c4.478 0 6.718 0 8.109 1.391S21.5 7.521 21.5 12c0 4.478 0 6.718-1.391 8.109S16.479 21.5 12 21.5c-4.478 0-6.718 0-8.109-1.391S2.5 16.479 2.5 12", "M21.5 13.5h-4.926c-.842 0-1.503.704-1.875 1.447c-.403.808-1.21 1.553-2.699 1.553s-2.296-.745-2.7-1.553c-.37-.743-1.032-1.447-1.874-1.447H2.5"]
-        case .participating: ["M15.6 8.4v4.5a2.7 2.7 0 1 0 5.4 0V12a9 9 0 1 0-3.6 7.2M15.6 12a3.6 3.6 0 1 1-7.2 0a3.6 3.6 0 0 1 7.2 0Z"]
-        case .release: ["M12 22c-.818 0-1.6-.33-3.163-.99C4.946 19.366 3 18.543 3 17.16V7m9 15c.818 0 1.6-.33 3.163-.99C19.054 19.366 21 18.543 21 17.16V7m-9 15V11.355M8.326 9.691L5.405 8.278C3.802 7.502 3 7.114 3 6.5s.802-1.002 2.405-1.778l2.92-1.413C10.13 2.436 11.03 2 12 2s1.871.436 3.674 1.309l2.921 1.413C20.198 5.498 21 5.886 21 6.5s-.802 1.002-2.405 1.778l-2.92 1.413C13.87 10.564 12.97 11 12 11s-1.871-.436-3.674-1.309M6 12l2 1m9-9L7 9"]
-        case .security: ["M18.709 3.495C16.817 2.554 14.5 2 12 2s-4.816.554-6.709 1.495c-.928.462-1.392.693-1.841 1.419S3 6.342 3 7.748v3.49c0 5.683 4.542 8.842 7.173 10.196c.734.377 1.1.566 1.827.566s1.093-.189 1.827-.566C16.457 20.08 21 16.92 21 11.237V7.748c0-1.406 0-2.108-.45-2.834s-.913-.957-1.841-1.419"]
-        case .bell: ["M15.5 18a3.5 3.5 0 1 1-7 0m10.731 0H4.77a1.769 1.769 0 0 1-1.25-3.02l.602-.603A3 3 0 0 0 5 12.256V9.5a7 7 0 0 1 14 0v2.756a3 3 0 0 0 .879 2.121l.603.603a1.77 1.77 0 0 1-1.25 3.02"]
-        case .done: ["m5 14l3.5 3.5L19 6.5"]
-        case .pin: ["m3 21l5-5m5.259 2.871c-3.744-.85-7.28-4.386-8.13-8.13c-.135-.592-.202-.888-.007-1.369c.194-.48.433-.63.909-.927c1.076-.672 2.242-.886 3.451-.78c1.697.151 2.546.226 2.97.005c.423-.22.71-.736 1.286-1.767l.728-1.307c.48-.86.72-1.291 1.285-1.494s.905-.08 1.585.166a5.63 5.63 0 0 1 3.396 3.396c.246.68.369 1.02.166 1.585c-.203.564-.633.804-1.494 1.285l-1.337.745c-1.03.574-1.544.862-1.765 1.289c-.22.428-.14 1.258.02 2.918c.118 1.22-.085 2.394-.766 3.484c-.298.476-.447.714-.928.909c-.48.194-.777.127-1.37-.008"]
-        case .unpin: ["M7.5 8c-.541.128-1 .142-1.507.459c-.92.575-1.142 1.258-.905 2.302c.852 3.753 4.398 7.299 8.15 8.15c1.045.238 1.728.017 2.304-.903c.3-.48.33-1 .458-1.508m-4-8.7a1.3 1.3 0 0 0 .43-.118c.97-.505 1.5-2.148 2.02-3.082c.481-.863.722-1.294 1.288-1.498s.907-.08 1.588.166a5.64 5.64 0 0 1 3.406 3.406c.246.681.37 1.022.166 1.588s-.635.807-1.498 1.288c-.94.524-2.605 1.06-3.11 2.04a1.2 1.2 0 0 0-.113.41M3 21l5-5M3 3l18 18"]
-        case .mute: ["M15.5 18a3.5 3.5 0 1 1-7 0M2 2l20 20", "M21 16.231c0-.469-.186-.919-.518-1.25l-.603-.604A3 3 0 0 1 19 12.256V9.5A7 7 0 0 0 7.857 3.857M4.77 18a1.769 1.769 0 0 1-1.25-3.02l.602-.603A3 3 0 0 0 5 12.256V9.5c0-1.292.35-2.502.96-3.54L18 18z"]
-        case .clean: ["m21 3l-8 8.5m-3.554-.415c-2.48.952-4.463.789-6.446.003c.5 6.443 3.504 8.92 7.509 9.912c0 0 3.017-2.134 3.452-7.193c.047-.548.07-.821-.043-1.13c-.114-.309-.338-.53-.785-.973c-.736-.728-1.103-1.092-1.54-1.184c-.437-.09-1.007.128-2.147.565", "M4.5 16.446S7 16.93 9.5 15", "M8.5 7.25a1.25 1.25 0 1 1-2.5 0a1.25 1.25 0 0 1 2.5 0Z", "M11.125 4H11m.25 0a.25.25 0 1 1-.5 0a.25.25 0 0 1 .5 0"]
-        case .back: ["M15 6s-6 4.419-6 6s6 6 6 6"]
-        case .history: ["M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2C7.522 2 3.774 4.943 2.5 9H5", "M12 8v4l2 2M2 12q0 .505.045 1M9 22a10 10 0 0 1-1-.392M3.21 17a11 11 0 0 1-.515-1.154m2.136 3.46q.46.495.977.923"]
+        case .open: .hueGreen
+        case .draft: .textSecondary
+        case .closed: .hueRed
+        case .merged: .huePurple
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .open: GHL("Open")
+        case .draft: GHL("Draft")
+        case .closed: GHL("Closed")
+        case .merged: GHL("Merged")
         }
     }
 }
 
-struct GitHubIcon: View {
-    let kind: GitHubIconKind
-    var size: CGFloat = 16
-    var body: some View {
-        GitHubIconShape(paths: kind.paths).stroke(style: StrokeStyle(lineWidth: size / 16, lineCap: .round, lineJoin: .round)).frame(width: size, height: size).accessibilityHidden(true)
-    }
-}
-
-private struct GitHubIconShape: Shape {
-    let paths: [String]
-    nonisolated func path(in rect: CGRect) -> Path { GitHubVectorPath.combinedPath(paths, in: rect) }
-}
-
+/// The icons Nora's toolbar draws for the panel, as SVG.
 public enum GitHubNativeIcon {
-    public static func svg(for item: GitHubValue) -> String { svg(item.statusIcon) }
-    public static var mergeSVG: String { svg(.merged) }
-    private static func svg(_ kind: GitHubIconKind) -> String {
-        let paths = kind.paths.map { "<path d=\"\($0)\"/>" }.joined()
-        return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\(paths)</g></svg>"
+    public static func svg(for item: GitHubValue) -> String { svg(item.status.icon(isPullRequest: item.isPullRequest)) }
+    public static var mergeSVG: String { svg(.gitMerge) }
+
+    static func svg(_ icon: Hugeicon) -> String {
+        let shapes = icon.layers.map { layer in
+            let stroke = layer.strokeWidth > 0 ? " stroke=\"currentColor\" stroke-width=\"\(layer.strokeWidth)\"" : ""
+            return "<path d=\"\(layer.data)\" fill=\"\(layer.filled ? "currentColor" : "none")\"\(stroke)/>"
+        }
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><g stroke-linecap=\"round\" stroke-linejoin=\"round\">\(shapes.joined())</g></svg>"
     }
 }

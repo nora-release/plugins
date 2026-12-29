@@ -1,11 +1,13 @@
-import AppKit
+import CodeKit
 import GitHubCore
+import NoraUI
 import SwiftUI
+import ThemeKit
 
 struct GitHubFilesView: View {
-    @Bindable var service: GitHubService
+    let service: GitHubService
     @State private var selectedPath: String?
-    @State private var layout = GitHubDiffViewController.Layout.unified
+    @State private var layout = CodeDiffLayout.unified
     @State private var contentHeight: CGFloat = 0
     @State private var fullPatch: String?
     @State private var loadingPatch = false
@@ -15,57 +17,9 @@ struct GitHubFilesView: View {
     private var selected: GitHubValue? { files.first { $0["filename"].text == selectedPath } ?? files.first }
 
     var body: some View {
-        HSplitView {
-            ScrollView {
-                LazyVStack(spacing: 3) {
-                    ForEach(files, id: \.self) { file in
-                        Button { selectedPath = file["filename"].text } label: {
-                            HStack(spacing: 7) {
-                                Image(nsImage: GitHubFileIcon.image(fileName: file["filename"].text)).resizable().scaledToFit().frame(width: 17, height: 17)
-                                Text(file["filename"].text).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                GitHubChangeCount(item: file)
-                            }
-                            .padding(.horizontal, 9).frame(height: 34)
-                            .background(selected?["filename"] == file["filename"] ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 5))
-                            .contentShape(RoundedRectangle(cornerRadius: 5))
-                        }.buttonStyle(.plain).help(file["filename"].text)
-                    }
-                    if service.sections[.files]?.loading == true { GitHubSkeleton(rows: 5, sidebar: true) }
-                    GitHubSectionError(service: service, section: .files)
-                }.padding(8)
-            }.frame(minWidth: 160, idealWidth: 220, maxWidth: 300)
-            GeometryReader { geometry in
-                if let file = selected {
-                    VStack(spacing: 0) {
-                        fileHeader(file)
-                        Divider().opacity(0.65)
-                        if loadingPatch {
-                            GitHubSkeleton(rows: 2)
-                        } else if let patchError {
-                            Text(patchError).font(.callout).foregroundStyle(.red).textSelection(.enabled).padding(24)
-                        } else if displayPatch(file).isEmpty {
-                            VStack(spacing: 8) {
-                                Image(nsImage: GitHubFileIcon.image(fileName: file["filename"].text)).resizable().scaledToFit().frame(width: 30, height: 30)
-                                Text(GHL("No text changes are available for this file.")).foregroundStyle(.secondary)
-                            }.frame(maxWidth: .infinity).padding(32)
-                        } else {
-                            GitHubNativeDiff(patch: displayPatch(file), fileName: file["filename"].text, layout: layout) { contentHeight = $0 }
-                                .frame(height: min(max(66, contentHeight + 8), max(66, geometry.size.height - 74)))
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
-                    .background(Color(nsColor: .textBackgroundColor))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.1)) }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                } else if service.sections[.files]?.loading == true {
-                    GitHubSkeleton(rows: 3)
-                } else {
-                    Text(GHL("No changed files.")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }.frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+        HStack(spacing: 0) {
+            DraggablePanel(defaultSize: 240, placement: .left, min: 160, max: 400, expandable: false) { list }
+            GeometryReader { geometry in detail(height: geometry.size.height) }
         }
         .task(id: selected?["filename"].text) {
             let request = UUID(); patchRequest = request
@@ -75,7 +29,7 @@ struct GitHubFilesView: View {
             defer { if patchRequest == request { loadingPatch = false } }
             do {
                 let raw = try await service.pullRequestDiff(), path = file["filename"].text
-                let parsed = await Task.detached(priority: .userInitiated) { GitHubDiffDocument.parse(raw).patch(fileName: path) }.value
+                let parsed = await Task.detached(priority: .userInitiated) { GitHubPatch.file(path, in: raw) }.value
                 try Task.checkCancellation()
                 guard patchRequest == request else { return }
                 fullPatch = parsed
@@ -83,35 +37,84 @@ struct GitHubFilesView: View {
         }
     }
     private func displayPatch(_ file: GitHubValue) -> String { file["patch"].string ?? fullPatch ?? "" }
+
+    private var list: some View {
+        ScrollView {
+            LazyVStack(spacing: 2) {
+                ForEach(files, id: \.self) { file in
+                    let path = file["filename"].text as NSString, folder = path.deletingLastPathComponent
+                    ListRow(
+                        ListItem(
+                            label: path.lastPathComponent, description: folder.isEmpty ? nil : folder,
+                            avatar: AnyView(FileTypeIcon(filename: path.lastPathComponent, size: 18)), extra: changes(of: file),
+                            onClick: { _ in selectedPath = path as String }
+                        ),
+                        active: selected?["filename"] == file["filename"], compact: true
+                    )
+                    .tooltip(path as String)
+                }
+                if service.sections[.files]?.loading == true { GitHubSkeleton(rows: 5, sidebar: true) }
+                GitHubSectionError(service: service, section: .files)
+            }.padding(8)
+        }
+    }
+
+    private func changes(of file: GitHubValue) -> String {
+        [file["additions"].int.map { "+\($0)" }, file["deletions"].int.map { "−\($0)" }].compactMap(\.self).joined(separator: " ")
+    }
+
+    @ViewBuilder private func detail(height: CGFloat) -> some View {
+        if let file = selected {
+            VStack(spacing: 0) {
+                fileHeader(file)
+                Divider()
+                if loadingPatch {
+                    GitHubSkeleton(rows: 2)
+                } else if let patchError {
+                    GitHubFailure(message: patchError).padding(16)
+                } else if displayPatch(file).isEmpty {
+                    Empty(GHL("No text changes are available for this file."), icon: GitHubIcons.files).frame(maxWidth: .infinity).padding(.vertical, 40)
+                } else {
+                    GitHubDiff(patch: displayPatch(file), fileName: file["filename"].text, layout: layout) { contentHeight = $0 }
+                        .frame(height: min(max(66, contentHeight + 8), max(66, height - 74)))
+                }
+            }
+            .githubOutline()
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else if service.sections[.files]?.loading == true {
+            GitHubSkeleton(rows: 3)
+        } else {
+            Empty(GHL("No changed files."), icon: GitHubIcons.files).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
     private func fileHeader(_ file: GitHubValue) -> some View {
         HStack(spacing: 9) {
-            Text(file["filename"].text).font(.system(size: 12, weight: .medium, design: .monospaced))
+            FileTypeIcon(filename: file["filename"].text, size: 18)
+            Text(file["filename"].text).font(.app(size: 12, weight: .medium, design: .monospaced))
                 .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             Spacer(minLength: 8)
             GitHubChangeCount(item: file)
-            Divider().frame(height: 15).padding(.horizontal, 3)
-            layoutButton(.unified, title: GHL("Unified diff"), symbol: "rectangle")
-            layoutButton(.split, title: GHL("Split diff"), symbol: "rectangle.split.2x1")
-            Button {
-                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(displayPatch(file), forType: .string)
-            } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 24) }
-                .buttonStyle(.plain).foregroundStyle(.secondary).help(GHL("Copy diff"))
+            Segmented(
+                options: [
+                    SegmentedOption(value: CodeDiffLayout.unified, icon: .layoutTop, title: GHL("Unified diff")),
+                    SegmentedOption(value: CodeDiffLayout.split, icon: .layout2Column, title: GHL("Split diff")),
+                ],
+                value: $layout, size: .small
+            )
+            CopyButton(content: displayPatch(file), title: GHL("Copy diff"), size: .small)
         }
-        .padding(.horizontal, 12).frame(height: 40).background(Color.primary.opacity(0.025))
-    }
-    private func layoutButton(_ value: GitHubDiffViewController.Layout, title: String, symbol: String) -> some View {
-        Button { layout = value } label: {
-            Image(systemName: symbol).frame(width: 25, height: 24)
-                .background(layout == value ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 4))
-        }.buttonStyle(.plain).foregroundStyle(layout == value ? .primary : .secondary)
-            .help(title).accessibilityLabel(title).accessibilityAddTraits(layout == value ? .isSelected : [])
+        .padding(.leading, 12).padding(.trailing, 8).frame(height: 44)
     }
 }
 
-struct GitHubNativeDiff: NSViewControllerRepresentable {
+/// A file's changes, scrolled in the room they are given.
+struct GitHubDiff: NSViewControllerRepresentable {
     let patch: String
     let fileName: String
-    let layout: GitHubDiffViewController.Layout
+    let layout: CodeDiffLayout
     var onContentHeightChange: @MainActor (CGFloat) -> Void = { _ in }
 
     @MainActor final class Coordinator {
@@ -128,18 +131,18 @@ struct GitHubNativeDiff: NSViewControllerRepresentable {
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSViewController(context: Context) -> GitHubDiffViewController {
-        let controller = GitHubDiffViewController()
+    func makeNSViewController(context: Context) -> CodeDiffViewController {
+        let controller = CodeDiffViewController()
+        controller.backgroundColor = .clear
         context.coordinator.report = onContentHeightChange
         controller.onContentHeightChange = { [weak coordinator = context.coordinator] in coordinator?.reportHeight($0) }
-        controller.loadViewIfNeeded()
         return controller
     }
-    func updateNSViewController(_ controller: GitHubDiffViewController, context: Context) {
+    func updateNSViewController(_ controller: CodeDiffViewController, context: Context) {
         context.coordinator.report = onContentHeightChange
         controller.configure(patch: patch, layout: layout, showsFileHeaders: false, fileName: fileName)
     }
-    static func dismantleNSViewController(_ controller: GitHubDiffViewController, coordinator: Coordinator) {
+    static func dismantleNSViewController(_ controller: CodeDiffViewController, coordinator: Coordinator) {
         coordinator.active = false; controller.onContentHeightChange = nil; controller.invalidate()
     }
 }

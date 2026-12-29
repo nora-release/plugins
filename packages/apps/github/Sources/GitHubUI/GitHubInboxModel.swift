@@ -1,5 +1,6 @@
 import Foundation
 import GitHubCore
+import Hugeicons
 import Observation
 
 /// Which notifications the inbox shows.
@@ -18,13 +19,13 @@ enum GitHubInboxFilter: String, CaseIterable, Identifiable {
         }
     }
 
-    var icon: GitHubIconKind {
+    var icon: Hugeicon {
         switch self {
         case .all: .inbox
-        case .participating: .participating
-        case .pullRequests: .open
-        case .issues: .issue
-        case .other: .bell
+        case .participating: .at
+        case .pullRequests: GitHubIcons.pullRequest
+        case .issues: GitHubIcons.issue
+        case .other: GitHubIcons.other
         }
     }
 
@@ -74,6 +75,8 @@ final class GitHubInboxModel {
     var showsNoise = false
     var selection: String?
     var sheet: Sheet?
+    /// Counts the times the search was asked for; each puts the keyboard there.
+    private(set) var searchRequests = 0
 
     init(service: GitHubService) { self.service = service }
 
@@ -99,6 +102,8 @@ final class GitHubInboxModel {
         let candidates = candidates
         return Dictionary(uniqueKeysWithValues: GitHubInboxFilter.allCases.map { filter in (filter, candidates.count(where: filter.includes)) })
     }
+
+    func focusSearch() { searchRequests += 1 }
 
     /// Selects the next or the previous notification in the order they are listed.
     func move(_ step: Int) {
@@ -158,7 +163,7 @@ final class GitHubInboxModel {
         case .mute: if let selection { Task { await mute(selection) } }
         case .pin: if let selection { inbox.togglePin(selection) }
         case .open: if let selected { Task { await openOnGitHub(selected) } }
-        case .search: break
+        case .search: focusSearch()
         }
     }
 }
@@ -202,17 +207,16 @@ extension GitHubNotification {
         }
     }
 
-    func icon(state: GitHubThreadState?) -> GitHubIconKind {
+    func icon(state: GitHubThreadState?) -> Hugeicon {
         switch kind {
-        case .pullRequest:
-            switch state?.status { case .draft: .draft; case .closed: .closed; case .merged: .merged; default: .open }
-        case .issue: .issue
-        case .release: .release
-        case .discussion: .discussion
-        case .checks: .checks
-        case .security: .security
-        case .commit: .commit
-        case .other: .bell
+        case .pullRequest: (state?.status ?? .open).icon(isPullRequest: true)
+        case .issue: GitHubIcons.issue
+        case .release: GitHubIcons.release
+        case .discussion: GitHubIcons.discussion
+        case .checks: GitHubIcons.checks
+        case .security: GitHubIcons.security
+        case .commit: GitHubIcons.commit
+        case .other: GitHubIcons.other
         }
     }
 }

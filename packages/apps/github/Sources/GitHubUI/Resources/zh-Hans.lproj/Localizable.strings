@@ -139,6 +139,7 @@
 "Private repositories out of sight: %lld" = "看不到的私有仓库：%lld 个";
 "Pull requests" = "PR";
 "Re-run" = "重新运行";
+"Read" = "已读";
 "Reconnect Account" = "重新连接账号";
 "Referenced in" = "引用于";
 "Refresh" = "刷新";

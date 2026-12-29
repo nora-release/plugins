@@ -29,7 +29,7 @@ public final class GitHubService {
     public private(set) var images: GitHubImages?
     public var onPresentationChange: (@MainActor () async -> Void)?
     public var onUIAction: (@MainActor (String) -> Bool)?
-    /// The account's unread notifications.
+    /// The account's notifications.
     public let inbox: GitHubInbox
     @ObservationIgnored private let credentialCoordinator: GitHubCredentialCoordinator
     @ObservationIgnored private var host: GitHubHostRequest?

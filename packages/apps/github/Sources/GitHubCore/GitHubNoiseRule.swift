@@ -52,7 +52,7 @@ public struct GitHubNoiseFilter: Sendable {
         if rules.contains(.finished), state?.isFinished == true, !["mention", "team_mention"].contains(notification.reason) { return .finished }
         guard notification.kind == .pullRequest, !notification.isParticipating else { return nil }
         if rules.contains(.dependencyBots), Self.isDependencyUpdate(notification, state: state) { return .dependencyBots }
-        if rules.contains(.pushes), notification.reason == "subscribed", notification.lastReadAt != nil, !notification.hasComment { return .pushes }
+        if rules.contains(.pushes), notification.isUnread, notification.reason == "subscribed", notification.lastReadAt != nil, !notification.hasComment { return .pushes }
         return nil
     }
 

@@ -85,7 +85,8 @@ final class GitHubInboxModel {
     init(service: GitHubService) { self.service = service }
 
     var inbox: GitHubInbox { service.inbox }
-    var selected: GitHubNotification? { selection.flatMap { id in inbox.notifications.first { $0.id == id } } }
+    /// What the details show, which stay when it leaves the list on its own.
+    var selected: GitHubNotification? { selection.flatMap(inbox.thread) }
 
     /// Everything but the noise and what the search leaves out, before the filter.
     private var candidates: [GitHubNotification] {

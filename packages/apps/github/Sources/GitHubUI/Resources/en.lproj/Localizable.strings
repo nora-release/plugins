@@ -139,6 +139,7 @@
 "Private repositories out of sight: %lld" = "Private repositories out of sight: %lld";
 "Pull requests" = "Pull requests";
 "Re-run" = "Re-run";
+"Read" = "Read";
 "Reconnect Account" = "Reconnect Account";
 "Referenced in" = "Referenced in";
 "Refresh" = "Refresh";

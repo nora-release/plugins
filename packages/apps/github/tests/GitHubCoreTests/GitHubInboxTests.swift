@@ -157,9 +157,72 @@ struct GitHubInboxTests {
         #expect(model.inbox.notifications.map(\.id) == ["1", "2"])
     }
 
+    @Test("What was read stays while it is open, until it is done here or over")
+    func openStays() async {
+        let host = InboxHost(connection: "ghp_main"), storage = InboxMemoryStorage()
+        await host.fill(4)
+        await host.setState(3, "MERGED")
+        for id in 1 ... 3 { await host.read(id) }
+        let model = await signedIn(host, storage: storage)
+        await model.inbox.activate()
+        #expect(model.inbox.notifications.map(\.id) == ["4", "2", "1"])
+        #expect(model.inbox.notifications.map(\.isUnread) == [true, false, false])
+        #expect(model.inbox.noise.isEmpty)
+        // Merged on github.com, which changes nothing in its notification; the details may still show it.
+        await host.setState(2, "MERGED")
+        await model.inbox.refresh()
+        #expect(model.inbox.notifications.map(\.id) == ["4", "1"] && model.inbox.thread("2") != nil)
+        await model.inbox.markDone("1")
+        await model.inbox.refresh()
+        #expect(model.inbox.notifications.map(\.id) == ["4"] && model.inbox.thread("1") == nil)
+
+        let later = await signedIn(host, storage: storage)
+        await later.inbox.activate()
+        #expect(later.inbox.notifications.map(\.id) == ["4"])
+        await host.touch(1)
+        await later.inbox.refresh()
+        #expect(later.inbox.notifications.map(\.id) == ["1", "4"])
+    }
+
+    @Test("The first page shows what is open in it while GitHub is still at the others")
+    func firstPage() async {
+        let host = InboxHost(connection: "ghp_main")
+        await host.fill(120)
+        for id in [120, 60, 5] { await host.setState(id, "MERGED") }
+        await host.read(119)
+        await host.read(60)
+        await host.holdLaterPages(true)
+        let model = await signedIn(host), reading = Task { await model.inbox.activate() }
+        for _ in 0 ..< 2000 where model.inbox.notifications.isEmpty { try? await Task.sleep(for: .milliseconds(1)) }
+        #expect(model.inbox.isLoading && model.inbox.notifications.count == 50)
+        #expect(model.inbox.noise == ["120": .finished] && model.inbox.notifications[1].isUnread == false)
+        await host.holdLaterPages(false)
+        // The rest takes its place once it is known what is over in it.
+        while model.inbox.isLoading {
+            let listed = model.inbox.notifications.count
+            #expect(listed == 50 || listed == 119 && model.inbox.noise["5"] == .finished)
+            await Task.yield()
+        }
+        await reading.value
+        #expect(model.inbox.notifications.count == 119 && Set(model.inbox.noise.keys) == ["120", "5"])
+    }
+
+    @Test("What the agent marked done before the list was read is not in it")
+    func doneByTheAgent() async {
+        let host = InboxHost(connection: "ghp_main")
+        await host.read(1)
+        let model = await signedIn(host)
+        await model.inbox.activate()
+        model.inbox.forget(["1", "9"])
+        await model.inbox.refresh()
+        #expect(model.inbox.notifications.map(\.id) == ["2"])
+    }
+
     @Test("A pinned thread stays once it is read on GitHub, until it is done here")
     func pinnedStays() async {
         let host = InboxHost(connection: "ghp_main"), storage = InboxMemoryStorage()
+        await host.setState(1, "MERGED")
+        await host.setState(2, "MERGED")
         let model = await signedIn(host, storage: storage)
         await model.inbox.activate()
         model.inbox.togglePin("1")
@@ -403,12 +466,13 @@ actor InboxHost {
     private var isHidden = false
     private var hasRepoScope = false
     private var drops = 0
+    private var holdsLaterPages = false
 
     init(connection: String = "ghu_app") { credentials = ["connection": #"{"token":"\#(connection)"}"#] }
 
     func fill(_ count: Int) { ids = Array(1 ... count) }
     func setState(_ number: Int, _ state: String) { states[number] = state }
-    /// Opened on github.com: no longer unread, so no longer listed.
+    /// Opened on github.com: listed only where all are asked for.
     func read(_ id: Int) { read.insert(id) }
     func refuse(_ id: String, status: Int?) { refusals[id] = status }
     func touch(_ id: Int) { touched.insert(id) }
@@ -421,7 +485,11 @@ actor InboxHost {
     private func sees(_ token: String) -> Bool { !isHidden || (hasRepoScope && token == "ghp_inbox") }
     func count(_ path: String) -> Int { paths.count { $0 == path } }
 
-    func request(_ method: String, _ parameters: GitHubValue) throws -> GitHubValue {
+    /// GitHub has not answered for any page but the first.
+    func holdLaterPages(_ holds: Bool) { holdsLaterPages = holds }
+
+    func request(_ method: String, _ parameters: GitHubValue) async throws -> GitHubValue {
+        while holdsLaterPages, parameters["url"].text.contains(/[?&]page=([2-9]|\d\d)/) { try await Task.sleep(for: .milliseconds(1)) }
         let key = parameters["key"].text
         switch method {
         case "credentials.get": return credentials[key].map(GitHubValue.string) ?? .null
@@ -446,11 +514,14 @@ actor InboxHost {
     private func list(_ url: URLComponents, token: String, since: String?) throws -> GitHubValue {
         guard token.hasPrefix("ghp_"), token != "ghp_noscope" else { return try answer(.object(["message": .string("Resource not accessible")]), status: 403) }
         let page = url.queryItems?.first { $0.name == "page" }?.value.flatMap(Int.init) ?? 1
-        let listed = ids.filter { !read.contains($0) && (listsRemoved || !removed.contains(String($0))) }.reversed().map { $0 }
+        let all = url.queryItems?.contains { $0.name == "all" && $0.value == "true" } == true
+        // GitHub lists what is done as it does what was read.
+        let isUnread = { [read, touched, listsRemoved, removed] id in touched.contains(id) || !read.contains(id) && (listsRemoved || !removed.contains(String(id))) }
+        let listed = ids.filter { all || isUnread($0) }.reversed().map { $0 }
         let version = "v\(listed.count)-\(listed.first ?? 0)"
         if since == version { return try answer(.null, status: 304) }
         let rows = listed.dropFirst((page - 1) * 50).prefix(50).map { id in
-            GitHubValue.notification(id, path: "pulls/\(id)", updated: touched.contains(id) ? 5000 : id, isPrivate: isHidden)
+            GitHubValue.notification(id, path: "pulls/\(id)", updated: touched.contains(id) ? 5000 : id, isPrivate: isHidden, isUnread: isUnread(id))
         }
         let last = max(1, (listed.count + 49) / 50)
         return try answer(.array(rows), headers: ["last-modified": .string(version),
@@ -485,10 +556,10 @@ actor InboxHost {
 extension GitHubValue {
     /// A notification as GitHub lists it; a higher `updated` is newer.
     static func notification(_ id: Int, repository: String = "org/repo", type: String = "PullRequest", path: String? = "pulls/1", title: String = "Change",
-                             reason: String = "subscribed", lastRead: Bool = false, comment: Bool = false, updated: Int? = nil, isPrivate: Bool = false) -> GitHubValue {
+                             reason: String = "subscribed", lastRead: Bool = false, comment: Bool = false, updated: Int? = nil, isPrivate: Bool = false, isUnread: Bool = true) -> GitHubValue {
         let api = "https://api.github.com/repos/\(repository)/"
         return .object([
-            "id": .string(String(id)), "reason": .string(reason), "unread": .bool(true),
+            "id": .string(String(id)), "reason": .string(reason), "unread": .bool(isUnread),
             "updated_at": .string(Date(timeIntervalSince1970: 1_790_000_000 + Double(updated ?? id) * 60).formatted(.iso8601)),
             "last_read_at": lastRead ? .string("2026-01-01T00:00:00Z") : .null,
             "repository": .object(["full_name": .string(repository), "private": .bool(isPrivate)]),

@@ -114,6 +114,7 @@ struct GitHubInboxRow: View {
                 .onHover { hovering = $0 }
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(notification.isUnread ? "" : GHL("Read"))
         .accessibilityAction(named: GHL("Mark as Done")) { done() }
         .accessibilityIdentifier("github.inbox.row.\(notification.id)")
     }
@@ -122,7 +123,7 @@ struct GitHubInboxRow: View {
         HStack(alignment: .top, spacing: 12) {
             Icon(notification.icon(state: state), size: 16, color: state?.status.color ?? .textSecondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(notification.title).font(.app(size: 13)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                Text(notification.title).font(.app(size: 13)).foregroundStyle(notification.isUnread ? .textPrimary : .textSecondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) {
                     Text(details(noise: noise)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
                     if hovering {

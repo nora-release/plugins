@@ -15,10 +15,11 @@ extension GitHubAPI {
     private static let threadsPerQuery = 80
     private static let queriesAtOnce = 3
 
-    /// A page of the unread notifications, the newest first; nil when nothing changed since `modifiedSince`.
-    public func notifications(page: Int = 1, participating: Bool = false, modifiedSince: String? = nil) async throws -> GitHubNotificationPage? {
+    /// A page of the unread notifications, the newest first, or of all of them, which GitHub keeps for some
+    /// months; nil when nothing changed since `modifiedSince`.
+    public func notifications(page: Int = 1, all: Bool = false, participating: Bool = false, modifiedSince: String? = nil) async throws -> GitHubNotificationPage? {
         guard (1...200).contains(page) else { throw GitHubAPIError.invalidPage }
-        let path = "/notifications?per_page=\(Self.notificationsPerPage)&page=\(page)" + (participating ? "&participating=true" : "")
+        let path = "/notifications?per_page=\(Self.notificationsPerPage)&page=\(page)" + (all ? "&all=true" : "") + (participating ? "&participating=true" : "")
         let result = try await request(path: path, expectedStatuses: [200, 304],
                                        headers: modifiedSince.map { ["If-Modified-Since": $0] } ?? [:])
         if result.status == 304 { return nil }

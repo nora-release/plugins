@@ -18,7 +18,7 @@ public enum GitHubNotificationKind: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// One unread thread of the person's GitHub notifications.
+/// One thread of the person's GitHub notifications.
 public struct GitHubNotification: Identifiable, Hashable, Sendable {
     /// Why GitHub sends a notification when it is meant for the person, not for everyone watching.
     static let participatingReasons: Set<String> = [
@@ -31,6 +31,8 @@ public struct GitHubNotification: Identifiable, Hashable, Sendable {
     public let kind: GitHubNotificationKind
     public let reason: String
     public let updatedAt: Date
+    /// Whether something happened that the person has not seen on GitHub. One that is done counts as read.
+    public let isUnread: Bool
     /// When the person last read the thread; nil for one they never opened.
     public let lastReadAt: Date?
     /// The issue's or pull request's number.
@@ -51,6 +53,7 @@ public struct GitHubNotification: Identifiable, Hashable, Sendable {
         title = subject["title"].text
         kind = GitHubNotificationKind(subjectType: subject["type"].text)
         reason = value["reason"].text
+        isUnread = value["unread"].bool ?? true
         lastReadAt = value["last_read_at"].date
         hasComment = !subject["latest_comment_url"].isNull
         isPrivate = value["repository"]["private"].bool == true

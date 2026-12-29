@@ -7,7 +7,8 @@ public struct GitHubClearing: Equatable, Sendable {
     public internal(set) var done = 0
 }
 
-/// The person's unread GitHub notifications, with the noise among them told apart.
+/// The person's GitHub notifications, with the noise among them told apart: the issues and pull requests that
+/// are open, read or not, and whatever else is unread, until they are done.
 ///
 /// GitHub refuses the account's own sign-in here, which belongs to a GitHub App, so the inbox reads with
 /// a classic token of the same account unless that is what the account signed in with.
@@ -22,7 +23,7 @@ public final class GitHubInbox {
     }
 
     private static let pageLimit = 60
-    private static let pagesAtOnce = 4
+    private static let pagesAtOnce = 8
     /// GitHub allows some 180 deletions a minute before it turns requests away.
     private static let clearingPause = Duration.milliseconds(350)
     /// Threads read or cleared elsewhere only go with a full reload.
@@ -31,6 +32,8 @@ public final class GitHubInbox {
     public private(set) var access = Access.unknown
     /// The newest first.
     public private(set) var notifications: [GitHubNotification] = []
+    /// Every thread GitHub lists, with those that were read and are over, or done.
+    private var threads: [GitHubNotification] = []
     public private(set) var states: [String: GitHubThreadState] = [:]
     /// The rule each noisy notification matches, by its id. A pinned one is never noise.
     public private(set) var noise: [String: GitHubNoiseRule] = [:]
@@ -125,7 +128,7 @@ public final class GitHubInbox {
     private func reset() {
         epoch += 1
         clearingTask?.cancel(); clearingTask = nil; clearing = nil
-        access = .unknown; notifications = []; states = [:]; noise = [:]; unseen = []; error = nil; isLoading = false
+        access = .unknown; notifications = []; threads = []; states = [:]; noise = [:]; unseen = []; error = nil; isLoading = false
         login = nil; memory = GitHubInboxMemory(); lastModified = nil; loadedAt = nil; stateVersions = [:]; gone = [:]
     }
 
@@ -144,9 +147,13 @@ public final class GitHubInbox {
         defer { if epoch == current { isLoading = false } }
         do {
             let api = try await api()
-            guard let first = try await api.notifications(), epoch == current else { return }
+            guard let first = try await api.notifications(all: true), epoch == current else { return }
             access = .granted
-            if notifications.isEmpty { show(first.notifications) }
+            // One that was open may be over by now, which GitHub sends no notification of to who ended it.
+            for (key, state) in states where !state.isFinished { stateVersions[key] = nil }
+            // The first page shows as soon as it is known what is open in it; GitHub takes seconds for each.
+            let early = threads.isEmpty ? Task { await settle(first.notifications) } : nil
+            defer { early?.cancel() }
             var all = first.notifications
             let last = min(first.pageCount, Self.pageLimit)
             for start in stride(from: 2, through: last, by: Self.pagesAtOnce) {
@@ -156,14 +163,16 @@ public final class GitHubInbox {
             let pinned = try await pinnedElsewhere(all, of: api)
             guard epoch == current else { return }
             lastModified = first.lastModified; pollInterval = first.pollInterval; loadedAt = Date(); error = nil
-            show(all + pinned)
-            await loadStates()
+            forgetDone(notIn: all)
+            await early?.value
+            guard epoch == current else { return }
+            await settle(all + pinned)
             clearAutomatically()
         } catch is CancellationError {} catch { if epoch == current { fail(error, quietly: quietly) } }
     }
 
-    /// The pinned threads the person has read on GitHub, which leaves them out of its list. They stay here
-    /// until unpinned or done; one GitHub no longer has loses its pin.
+    /// The pinned threads too old for GitHub's list. They stay here until unpinned or done; one GitHub no
+    /// longer has loses its pin.
     private func pinnedElsewhere(_ listed: [GitHubNotification], of api: GitHubAPI) async throws -> [GitHubNotification] {
         let current = epoch
         var found: [GitHubNotification] = []
@@ -177,7 +186,7 @@ public final class GitHubInbox {
 
     private nonisolated static func pages(_ range: ClosedRange<Int>, of api: GitHubAPI) async throws -> [GitHubNotification] {
         try await withThrowingTaskGroup(of: (Int, [GitHubNotification]).self) { group in
-            for page in range { group.addTask { (page, try await api.notifications(page: page)?.notifications ?? []) } }
+            for page in range { group.addTask { (page, try await api.notifications(page: page, all: true)?.notifications ?? []) } }
             var pages: [Int: [GitHubNotification]] = [:]
             for try await (page, notifications) in group { pages[page] = notifications }
             return range.flatMap { pages[$0] ?? [] }
@@ -199,7 +208,7 @@ public final class GitHubInbox {
         let current = epoch
         do {
             let api = try await api()
-            let answer = try await api.notifications(modifiedSince: lastModified)
+            let answer = try await api.notifications(all: true, modifiedSince: lastModified)
             guard epoch == current else { return }
             error = nil
             guard let first = answer else { return }
@@ -208,25 +217,54 @@ public final class GitHubInbox {
             // The newest come first, so the first page without news ends the search.
             while hasNews(fresh.suffix(GitHubAPI.notificationsPerPage)), page < min(first.pageCount, Self.pageLimit) {
                 page += 1
-                guard let next = try await api.notifications(page: page), epoch == current else { return }
+                guard let next = try await api.notifications(page: page, all: true), epoch == current else { return }
                 fresh += next.notifications
             }
-            show(fresh + notifications)
-            await loadStates()
+            await settle(fresh + threads)
             clearAutomatically()
         } catch is CancellationError {} catch { if epoch == current { fail(error, quietly: true) } }
     }
 
     private func hasNews(_ page: some Collection<GitHubNotification>) -> Bool {
-        let known = Dictionary(notifications.map { ($0.id, $0.updatedAt) }) { first, _ in first }
+        let known = Dictionary(threads.map { ($0.id, $0.updatedAt) }) { first, _ in first }
         return !page.isEmpty && page.allSatisfy { known[$0.id] != $0.updatedAt }
     }
 
-    /// Replaces the list, the first of two rows for a thread winning, without what was just cleared.
+    /// Replaces the threads, the first of two rows for one winning, without what was just cleared.
     private func show(_ list: [GitHubNotification]) {
+        hold(list)
+        arrange()
+    }
+
+    /// Replaces the threads once it is known how they stand, so that none shows as open that is not.
+    private func settle(_ list: [GitHubNotification]) async {
+        let current = epoch
+        hold(list)
+        await loadStates()
+        if epoch == current { arrange() }
+    }
+
+    private func hold(_ list: [GitHubNotification]) {
         var seen = Set<String>()
-        notifications = list.filter { gone[$0.id] != $0.updatedAt && seen.insert($0.id).inserted }.sorted { $0.updatedAt > $1.updatedAt }
-        findNoise()
+        threads = list.filter { gone[$0.id] != $0.updatedAt && seen.insert($0.id).inserted }.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// Picks what to list of the threads, and finds the noise in it.
+    private func arrange() {
+        notifications = threads.filter { thread in
+            if thread.isUnread || memory.pinned.contains(thread.id) { return true }
+            return thread.threadKey.flatMap { states[$0] }?.isFinished == false && !memory.isDone(thread)
+        }
+        noise = GitHubNoiseFilter(rules: memory.rules).matches(notifications.filter { !memory.pinned.contains($0.id) }, states: states)
+    }
+
+    /// A thread by its id, which may have left the list since, as a pull request does that was merged.
+    public func thread(_ id: String) -> GitHubNotification? { threads.first { $0.id == id } }
+
+    private func forgetDone(notIn listed: [GitHubNotification]) {
+        guard let done = memory.done else { return }
+        let ids = Set(listed.map(\.id)), kept = done.filter { ids.contains($0.key) }
+        if kept.count < done.count { memory.done = kept; saveMemory() }
     }
 
     /// Reads how the issues and pull requests stand: with the account's connection, which sees the private
@@ -234,7 +272,7 @@ public final class GitHubInbox {
     /// need it go unmatched, so a failure is not worth an error.
     private func loadStates() async {
         let current = epoch
-        let changed = notifications.filter { notification in notification.threadKey.map { stateVersions[$0] != notification.updatedAt } ?? false }
+        let changed = threads.filter { notification in notification.threadKey.map { stateVersions[$0] != notification.updatedAt } ?? false }
         guard !changed.isEmpty, let account, let transport else { return }
         var missing = changed, answered = false
         for source in [{ try await GitHubAPI(token: account.credentials().token, transport: transport) }, api] as [@MainActor () async throws -> GitHubAPI] {
@@ -249,17 +287,16 @@ public final class GitHubInbox {
                 stateVersions[key] = notification.updatedAt
             }
             missing.removeAll { $0.threadKey.map { found[$0] != nil } ?? true }
-            findNoise()
         }
         if answered { unseen = Set(missing.compactMap(\.threadKey)) }
     }
 
     /// Asks again about the threads GitHub did not show, as after the person gave access to more.
-    public func readMissingStates() async { await loadStates() }
+    public func readMissingStates() async { await settle(threads) }
 
     /// The private repositories whose issues and pull requests neither token can see.
     public var hiddenRepositories: [String] {
-        Set(notifications.filter { $0.isPrivate && $0.threadKey.map(unseen.contains) == true }.map(\.repository)).sorted()
+        Set(threads.filter { $0.isPrivate && $0.threadKey.map(unseen.contains) == true }.map(\.repository)).sorted()
     }
 
     public var showsAccessNotice: Bool { memory.hidesAccessNotice != true && !hiddenRepositories.isEmpty }
@@ -269,11 +306,7 @@ public final class GitHubInbox {
     func markMerged(repository: String, number: Int) {
         let key = GitHubNotification.threadKey(repository: repository, number: number), state = states[key]
         states[key] = GitHubThreadState(status: .merged, author: state?.author ?? "", isBot: state?.isBot ?? false)
-        findNoise()
-    }
-
-    private func findNoise() {
-        noise = GitHubNoiseFilter(rules: memory.rules).matches(notifications.filter { !memory.pinned.contains($0.id) }, states: states)
+        arrange()
     }
 
     private func fail(_ error: any Error, quietly: Bool = false) {
@@ -299,12 +332,12 @@ public final class GitHubInbox {
 
     public func togglePin(_ id: String) {
         if memory.pinned.remove(id) == nil { memory.pinned.insert(id) }
-        saveMemory(); findNoise()
+        saveMemory(); arrange()
     }
 
     public func setRule(_ rule: GitHubNoiseRule, enabled: Bool) {
         if enabled { memory.rules.insert(rule) } else { memory.rules.remove(rule) }
-        saveMemory(); findNoise()
+        saveMemory(); arrange()
     }
 
     public func setClearsAutomatically(_ enabled: Bool) {
@@ -341,20 +374,20 @@ public final class GitHubInbox {
     }
 
     private func take(_ id: String, _ change: (GitHubAPI) async throws -> Void) async {
-        guard let notification = notifications.first(where: { $0.id == id }) else { return }
+        guard let notification = thread(id) else { return }
         let current = epoch, wasPinned = memory.pinned.contains(id)
         error = nil
         remove(notification)
         do {
             try await change(try await api())
             guard epoch == current else { return }
-            memory.record(GitHubClearedNotification(notification, rule: nil, clearedAt: Date()))
+            memory.record(notification, rule: nil)
             saveMemory()
         } catch {
             guard epoch == current else { return }
             gone[id] = nil
             if wasPinned { memory.pinned.insert(id) }
-            show(notifications + [notification])
+            show(threads + [notification])
             if !(error is CancellationError) { fail(error) }
         }
     }
@@ -387,11 +420,11 @@ public final class GitHubInbox {
                 if index > 0 { try await pause(Self.clearingPause) }
                 try Task.checkCancellation()
                 guard epoch == current else { return }
-                if notifications.contains(target), !memory.pinned.contains(target.id) {
+                if thread(target.id)?.updatedAt == target.updatedAt, !memory.pinned.contains(target.id) {
                     try await api.markNotificationDone(target.id)
                     guard epoch == current else { return }
                     remove(target)
-                    memory.record(GitHubClearedNotification(target, rule: rules[target.id], clearedAt: Date()))
+                    memory.record(target, rule: rules[target.id])
                 }
                 clearing?.done = index + 1
             }
@@ -400,6 +433,7 @@ public final class GitHubInbox {
 
     private func remove(_ notification: GitHubNotification) {
         gone[notification.id] = notification.updatedAt
+        threads.removeAll { $0.id == notification.id }
         notifications.removeAll { $0.id == notification.id }
         memory.pinned.remove(notification.id)
         noise[notification.id] = nil
@@ -407,7 +441,11 @@ public final class GitHubInbox {
 
     /// Drops threads the agent marked done, which this list still shows.
     public func forget(_ ids: [String]) {
-        for notification in notifications where ids.contains(notification.id) { remove(notification) }
+        for id in ids {
+            // One this list has not read yet is not to appear in it later.
+            memory.done = (memory.done ?? [:]).merging([id: thread(id)?.updatedAt ?? Date()]) { max($0, $1) }
+            if let notification = thread(id) { remove(notification) }
+        }
         saveMemory()
     }
 }

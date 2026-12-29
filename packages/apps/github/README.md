@@ -4,7 +4,7 @@ Brings GitHub into Nora: go through your notifications, follow pull requests, re
 
 ## What it can do
 
-- **An inbox for your notifications**: every unread notification, by repository, with what it is about beside it. Filter, search, pin what you want to keep, mute a thread, or mark it done, from the keyboard too: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>E</kbd> marks as done, <kbd>S</kbd> pins, <kbd>M</kbd> mutes, <kbd>O</kbd> opens it on GitHub, <kbd>R</kbd> refreshes, <kbd>/</kbd> searches.
+- **An inbox for your notifications**: every issue and pull request that is still open, read or not, and whatever else is unread, by repository, with what it is about beside it. It stays until it is over or you mark it done. Filter, search, pin what you want to keep, mute a thread, or mark it done, from the keyboard too: <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>E</kbd> marks as done, <kbd>S</kbd> pins, <kbd>M</kbd> mutes, <kbd>O</kbd> opens it on GitHub, <kbd>R</kbd> refreshes, <kbd>/</kbd> searches.
 - **Less noise**: workflow runs, closed and merged threads, dependency updates, new commits and older releases are folded away. **Clean Up** shows what each rule finds and clears it from GitHub once you say so, or on its own from then on if you turn that on. What was cleared stays listed.
 - **Details beside the list**: read the discussion, reviews and changed files of an issue or pull request, see commits and CI/CD checks, comment, and merge, without leaving the inbox.
 - **At home in Nora**: the notifications are in a sidebar like that of your chats, which you can widen or fold away, and the panel wears the theme you picked in Nora, down to the highlighted code.

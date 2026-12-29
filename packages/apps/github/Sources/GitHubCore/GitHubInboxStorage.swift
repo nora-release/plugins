@@ -48,8 +48,14 @@ struct GitHubInboxMemory: Codable, Equatable {
     var hidesAccessNotice: Bool?
     /// The latest first.
     var cleared: [GitHubClearedNotification] = []
+    /// The latest update of each thread that is done, by its id: GitHub lists it on, as one that was read.
+    var done: [String: Date]?
 
-    mutating func record(_ entry: GitHubClearedNotification) {
+    func isDone(_ notification: GitHubNotification) -> Bool { done?[notification.id].map { $0 >= notification.updatedAt } ?? false }
+
+    mutating func record(_ notification: GitHubNotification, rule: GitHubNoiseRule?) {
+        done = (done ?? [:]).merging([notification.id: notification.updatedAt]) { max($0, $1) }
+        let entry = GitHubClearedNotification(notification, rule: rule, clearedAt: Date())
         cleared.insert(entry, at: 0)
         if cleared.count > Self.keptCleared { cleared.removeLast(cleared.count - Self.keptCleared) }
     }

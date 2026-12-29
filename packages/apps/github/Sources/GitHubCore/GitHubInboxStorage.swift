@@ -44,6 +44,8 @@ struct GitHubInboxMemory: Codable, Equatable {
     var pinned: Set<String> = []
     var rules = Set(GitHubNoiseRule.allCases)
     var clearsAutomatically = false
+    /// Whether the person closed the notice about private repositories Nora cannot see.
+    var hidesAccessNotice: Bool?
     /// The latest first.
     var cleared: [GitHubClearedNotification] = []
 

@@ -20,6 +20,8 @@ Brings GitHub into Nora: go through your notifications, follow pull requests, re
 
 GitHub only shows notifications to a classic personal access token, so the inbox asks for one the first time you open it. **Create a Token on GitHub** opens the page with the `notifications` scope chosen, which is all it needs and gives no access to code. If you connected with a classic token that has this scope, the inbox uses that one.
 
+Signing in with GitHub only reaches the private repositories you chose for Nora's GitHub app, account by account. To reach all of them at once, add the `repo` scope to the inbox's token instead: the plugin, and the agent through it, then uses that token wherever the sign-in is refused. Until then the inbox says which private repositories are out of sight, and their finished issues and pull requests are not folded away.
+
 A notification cleared or marked as done leaves GitHub and cannot be brought back. The inbox looks for new ones while the panel is open.
 
 ## Permissions

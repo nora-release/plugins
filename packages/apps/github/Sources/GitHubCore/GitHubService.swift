@@ -15,6 +15,9 @@ public final class GitHubService {
     public internal(set) var isReady = false
     public internal(set) var error: String?
     public internal(set) var detailError: String?
+    /// Whether the details failed because GitHub does not let this connection see them.
+    public internal(set) var detailNeedsAccess = false
+    public private(set) var signsInWithApp = false
     public internal(set) var deviceAuthorization: GitHubDeviceAuthorization?
     public internal(set) var mergeProposal: GitHubMergeProposal?
     public internal(set) var mergeError: String?
@@ -32,6 +35,7 @@ public final class GitHubService {
     @ObservationIgnored private var host: GitHubHostRequest?
     @ObservationIgnored private var session: GitHubSession?
     @ObservationIgnored private var transport: (any GitHubHTTPTransport)?
+    @ObservationIgnored private let reach = GitHubReach()
     @ObservationIgnored var cachedDiff: (String, String)?
     @ObservationIgnored var uncertainComments = Set<String>()
     @ObservationIgnored private var epoch = 0
@@ -78,8 +82,10 @@ public final class GitHubService {
             let api = try await session.api()
             let current = epoch
             let value = try await api.currentUser()
+            let credentials = try await session.activeCredentials()
             guard epoch == current else { return }
             try validateUser(value)
+            signsInWithApp = credentials.isAppSignIn
             user = value
         } catch is CancellationError {} catch GitHubAPIError.unauthenticated {} catch { self.error = error.localizedDescription }
     }
@@ -122,14 +128,15 @@ public final class GitHubService {
             if let login = user?["login"].string, login.caseInsensitiveCompare(value["login"].text) != .orderedSame { await inbox.disconnect() }
             try await session.replace(credentials)
             guard epoch == expectedEpoch else { return }
-            closeDetails()
+            closeDetails(); reach.removeAll()
+            signsInWithApp = credentials.isAppSignIn
             user = value; error = nil
         } catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
     public func disconnect() async {
         epoch += 1; loginTask?.cancel(); loginTask = nil
         user = nil; deviceAuthorization = nil; isConnecting = false
-        closeDetails()
+        closeDetails(); reach.removeAll()
         await inbox.disconnect()
         do { try await session?.replace(nil) } catch { self.error = error.localizedDescription }
         await present()
@@ -144,7 +151,7 @@ public final class GitHubService {
     }
     public nonisolated static func itemKey(_ item: GitHubValue) -> String { itemRepository(item).lowercased() + "/" + String(item["number"].int ?? 0) }
     public func closeDetails() {
-        cachedDiff = nil; detailRevision += 1; selectedItem = nil; detail = nil; sections = [:]; detailError = nil
+        cachedDiff = nil; detailRevision += 1; selectedItem = nil; detail = nil; sections = [:]; detailError = nil; detailNeedsAccess = false
         isLoadingDetail = false; mergeProposal = nil; mergeError = nil; commentError = nil; commentNotice = nil
     }
     public func dismissError() { error = nil }
@@ -199,7 +206,15 @@ public final class GitHubService {
         guard let login = user["login"].string, !login.isEmpty, login.utf8.count <= 100,
               login.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95 }) else { throw GitHubAPIError.invalidResponse }
     }
-    func api() async throws -> GitHubAPI { guard let session else { throw GitHubAPIError.unauthenticated }; return try await session.api() }
+    /// The account's own sign-in, with the inbox's token for the repositories that one is refused.
+    func api() async throws -> GitHubAPI {
+        guard let session else { throw GitHubAPIError.unauthenticated }
+        return try await session.api(alternative: inbox.savedToken().map { .init(token: $0, reach: reach) })
+    }
+    public func canRead(repository: String) async -> Bool {
+        guard GitHubAPI.isValidRepository(repository), let api = try? await api() else { return false }
+        return await (try? api.request(path: "/repos/\(repository)")) != nil
+    }
     func currentDetailRevision() -> Int { detailRevision }
     func isCurrentDetail(_ revision: Int, key: String) -> Bool { detailRevision == revision && detail.map(Self.itemKey) == key }
 }

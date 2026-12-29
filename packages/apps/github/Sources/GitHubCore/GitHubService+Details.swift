@@ -29,7 +29,9 @@ extension GitHubService {
             await loadMoreDiscussion()
             if isCurrentDetail(revision, key: key), sections[.comments]?.error == nil { uncertainComments.remove(key) }
         } catch is CancellationError {} catch {
-            if isCurrentDetail(revision, key: key) { detailError = error.localizedDescription; isLoadingDetail = false }
+            guard isCurrentDetail(revision, key: key) else { return }
+            detailError = error.localizedDescription; isLoadingDetail = false
+            detailNeedsAccess = [.notFound, .forbidden].contains(error as? GitHubAPIError)
         }
     }
     public func loadSection(_ section: GitHubSection, append: Bool = false) async {
@@ -156,7 +158,7 @@ extension GitHubAPI {
         let response = try await request(path: "/graphql", method: "POST", body: .object([
             "query": .string("query NoraMergeSettings($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed } }"),
             "variables": .object(["owner": .string(parts[0]), "name": .string(parts[1])]),
-        ]))
+        ]), repository: repository)
         let settings = response.data["data"]["repository"]
         guard response.data["errors"].isNull || response.data["errors"].array.isEmpty,
               settings["nameWithOwner"].text.caseInsensitiveCompare(repository) == .orderedSame,

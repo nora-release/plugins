@@ -20,7 +20,9 @@ struct GitHubInboxDetailView: View {
             bar
             Rectangle().fill(GitHubPanelStyle.divider).frame(height: 1)
             if let item {
-                if service.selectedItem?.itemKey == item.itemKey {
+                if service.selectedItem?.itemKey == item.itemKey, service.detailNeedsAccess, notification.isPrivate {
+                    access(to: item)
+                } else if service.selectedItem?.itemKey == item.itemKey {
                     GitHubItemDetailView(service: service, item: service.detail ?? item, drafts: $drafts).id(item.itemKey)
                 } else {
                     // The details load once the person stays on a notification.
@@ -59,6 +61,22 @@ struct GitHubInboxDetailView: View {
             .accessibilityIdentifier("github.inbox.done")
         }
         .padding(.leading, back == nil ? 20 : 10).padding(.trailing, 14).frame(height: 48)
+    }
+
+    private func access(to item: GitHubValue) -> some View {
+        ScrollView {
+            GitHubAccessView(service: service, title: GHL("Nora cannot see \(notification.repository) yet"),
+                             explanation: GHL("It is a private repository, and your GitHub sign-in here does not reach it. Either way works:"),
+                             owners: [notification.repository.repositoryParts.owner]) {
+                guard await service.canRead(repository: notification.repository) else { return false }
+                // Loading the details takes this view away, and its task with it.
+                Task { await service.selectItem(item); await model.inbox.readMissingStates() }
+                return true
+            }
+            .padding(32).frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center)
+        .id(item.itemKey)
     }
 
     private var summary: some View {

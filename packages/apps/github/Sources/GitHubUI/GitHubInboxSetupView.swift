@@ -14,7 +14,7 @@ struct GitHubInboxSetupView: View {
             GitHubIcon(kind: .inbox, size: 32).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 6) {
                 Text(GHL("Connect your notifications")).font(.title2.weight(.semibold))
-                Text(GHL("GitHub only shows notifications to a classic token, so the inbox needs one of its own. The notifications scope is enough; it gives no access to code."))
+                Text(GHL("GitHub only shows notifications to a classic token, so the inbox needs one of its own. The notifications scope is enough for the list and gives no access to code. Tick repo as well to open private repositories here."))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Button(GHL("Create a Token on GitHub")) { openURL(Self.tokenPage) }.controlSize(.large)

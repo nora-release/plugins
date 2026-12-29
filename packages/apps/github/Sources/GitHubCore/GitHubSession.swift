@@ -14,7 +14,10 @@ public struct GitHubSession: Sendable {
     }
     public func replace(_ credentials: GitHubCredentials?) async throws { try await coordinator.replace(credentials, store: store) }
     public func activeCredentials() async throws -> GitHubCredentials { try await coordinator.activeCredentials(store: store, transport: transport) }
-    public func api() async throws -> GitHubAPI { try await GitHubAPI(token: activeCredentials().token, transport: transport) }
+    public func api() async throws -> GitHubAPI { try await api(alternative: nil) }
+    func api(alternative: GitHubAPI.Alternative?) async throws -> GitHubAPI {
+        try await GitHubAPI(token: activeCredentials().token, alternative: alternative, transport: transport)
+    }
 }
 
 /// Scenes share credential ordering while retaining their own authenticated host connections.

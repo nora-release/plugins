@@ -91,7 +91,7 @@ To open a pull request: push the branch with `git`, then use Create GitHub Pull 
 ## Failure Handling
 
 - Not connected or expired: ask the user to connect in the GitHub panel.
-- Access denied or not found: the connected account cannot reach that repository. Say which repository, and that the user can grant access from the GitHub panel.
+- Access denied or not found: the connected account cannot reach that repository. Say which repository, and that the user can grant access from the GitHub panel: for a private one, under Private Repositories in the inbox's menu.
 - Rate limit: say so and wait; do not retry in a loop.
 - GitHub rejected the request: check the arguments against what you read, such as the branch names, whether a pull request already exists for that branch, and the repository's merge methods.
 - The tools cannot do something: say what is missing instead of switching to `gh`.

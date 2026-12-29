@@ -56,12 +56,58 @@ public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
 public struct GitHubAPI: Sendable {
     public static let apiVersion = "2026-03-10"
     private static let pageLimit = 10_000
-    private let token: String
-    private let transport: any GitHubHTTPTransport
-    public init(token: String, transport: any GitHubHTTPTransport) {
-        self.token = token; self.transport = transport
+    /// How long to wait before each repeat of a request that never reached GitHub.
+    private static let retryPauses: [Duration] = [.milliseconds(300), .seconds(1)]
+    /// A request that took longer than this to fail is not repeated: whoever waits for it has waited enough.
+    private static let retryLimit = Duration.seconds(5)
+
+    /// Another token of the same account, for the repositories the first is refused.
+    struct Alternative: Sendable {
+        let token: String
+        let reach: GitHubReach
     }
-    public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", headers: [String: String] = [:], decodeJSON: Bool = true) async throws -> GitHubResult {
+
+    private let token: String
+    private let alternative: Alternative?
+    private let transport: any GitHubHTTPTransport
+    public init(token: String, transport: any GitHubHTTPTransport) { self.init(token: token, alternative: nil, transport: transport) }
+    init(token: String, alternative: Alternative?, transport: any GitHubHTTPTransport) {
+        self.token = token; self.alternative = alternative?.token == token ? nil : alternative; self.transport = transport
+    }
+
+    /// `repository` names the one a path outside `/repos` is about.
+    public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", headers: [String: String] = [:], decodeJSON: Bool = true, repository: String? = nil) async throws -> GitHubResult {
+        func send(_ token: String) async throws -> GitHubResult {
+            try await self.send(token: token, path: path, method: method, body: body, expectedStatuses: expectedStatuses, accept: accept, headers: headers, decodeJSON: decodeJSON)
+        }
+        guard let alternative, let repository = (repository ?? Self.repository(inPath: path))?.lowercased() else { return try await send(token) }
+        let refusals: [GitHubAPIError] = [.notFound, .forbidden, .unauthenticated]
+        if alternative.reach.contains(repository) {
+            do { return try await send(alternative.token) }
+            catch let refusal as GitHubAPIError where refusals.contains(refusal) {
+                let result = try await send(token)
+                alternative.reach.remove(repository)
+                return result
+            }
+        }
+        do { return try await send(token) }
+        catch let refusal as GitHubAPIError where refusal == .notFound || refusal == .forbidden {
+            // Refused, so nothing was changed and the same request can go again.
+            do {
+                let result = try await send(alternative.token)
+                alternative.reach.insert(repository)
+                return result
+            } catch let error as GitHubAPIError where refusals.contains(error) { throw refusal }
+        }
+    }
+
+    /// The repository a REST path is about, such as `vuejs/core` for `/repos/vuejs/core/pulls/1`.
+    private static func repository(inPath path: String) -> String? {
+        let parts = path.prefix { $0 != "?" }.split(separator: "/")
+        return parts.count >= 3 && parts[0] == "repos" ? "\(parts[1])/\(parts[2])" : nil
+    }
+
+    private func send(token: String, path: String, method: String, body: GitHubValue?, expectedStatuses: Set<Int>, accept: String, headers: [String: String], decodeJSON: Bool) async throws -> GitHubResult {
         try Task.checkCancellation()
         guard GitHubCredentials.isValidToken(token), path.hasPrefix("/"), !path.hasPrefix("//"),
               let url = URL(string: "https://api.github.com" + path), url.host == "api.github.com", url.user == nil, url.password == nil else {
@@ -77,12 +123,8 @@ public struct GitHubAPI: Sendable {
             request.httpBody = try JSONEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let data: Data
-        let response: HTTPURLResponse
-        do { (data, response) = try await transport.send(request) }
-        catch is CancellationError { throw CancellationError() }
-        catch let error as URLError where error.code == .cancelled { throw CancellationError() }
-        catch { throw GitHubAPIError.networkUnavailable }
+        // Every GraphQL request here is a query.
+        let (data, response) = try await deliver(request, repeats: method == "GET" || path == "/graphql")
         try Task.checkCancellation()
         guard response.url == request.url else { throw GitHubAPIError.invalidResponse }
         guard expectedStatuses.contains(response.statusCode) else { throw responseError(response, data: data) }
@@ -90,6 +132,20 @@ public struct GitHubAPI: Sendable {
         return GitHubResult(data: value, headers: response.allHeaderFields.reduce(into: [:]) { result, field in
             if let key = field.key as? String, let value = field.value as? String { result[key.lowercased()] = value }
         }, status: response.statusCode)
+    }
+    /// Sends the request, again when the connection drops and asking twice does no harm.
+    private func deliver(_ request: URLRequest, repeats: Bool) async throws -> (Data, HTTPURLResponse) {
+        var pauses = repeats ? Self.retryPauses[...] : []
+        while true {
+            let start = ContinuousClock.now
+            do { return try await transport.send(request) }
+            catch is CancellationError { throw CancellationError() }
+            catch let error as URLError where error.code == .cancelled { throw CancellationError() }
+            catch {
+                guard start.duration(to: .now) < Self.retryLimit, let pause = pauses.popFirst() else { throw GitHubAPIError.networkUnavailable }
+                try await Task.sleep(for: pause)
+            }
+        }
     }
     public func currentUser() async throws -> GitHubValue { try await request(path: "/user").data }
     public func repositories(page: Int = 1) async throws -> GitHubPage {

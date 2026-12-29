@@ -206,6 +206,58 @@ struct GitHubInboxTests {
         #expect(model.inbox.cleared.allSatisfy { $0.rule == .finished })
     }
 
+    @Test("Private repositories neither token sees are named, until the inbox's token may read them")
+    func hiddenRepositories() async {
+        let host = InboxHost(), storage = InboxMemoryStorage()
+        await host.setState(1, "MERGED")
+        await host.hidePrivateRepository()
+        let model = await signedIn(host, storage: storage)
+        await model.inbox.activate()
+        await model.inbox.connect(token: "ghp_inbox")
+        #expect(model.inbox.hiddenRepositories == ["org/repo"] && model.inbox.showsAccessNotice)
+        #expect(model.inbox.noise.isEmpty)
+        #expect(await model.canRead(repository: "org/repo") == false)
+        await host.addRepoScope()
+        #expect(await model.canRead(repository: "org/repo"))
+        await model.inbox.readMissingStates()
+        #expect(model.inbox.hiddenRepositories.isEmpty && model.inbox.noise == ["1": .finished])
+    }
+
+    @Test("Closing the notice about private repositories keeps it closed")
+    func closedNotice() async {
+        let host = InboxHost(), storage = InboxMemoryStorage()
+        await host.hidePrivateRepository()
+        let first = await signedIn(host, storage: storage)
+        await first.inbox.activate()
+        await first.inbox.connect(token: "ghp_inbox")
+        first.inbox.hideAccessNotice()
+        let second = await signedIn(host, storage: storage)
+        await second.inbox.activate()
+        #expect(!second.inbox.hiddenRepositories.isEmpty && !second.inbox.showsAccessNotice)
+    }
+
+    @Test("What an earlier version remembered is still read")
+    func earlierMemory() throws {
+        let saved = Data(#"{"pinned":["7"],"rules":["checks"],"clearsAutomatically":true,"cleared":[]}"#.utf8)
+        let memory = try JSONDecoder().decode(GitHubInboxMemory.self, from: saved)
+        #expect(memory.pinned == ["7"] && memory.rules == [.checks] && memory.clearsAutomatically)
+    }
+
+    @Test("A connection that drops while looking for news says nothing, and one that drops on request does")
+    func droppedConnection() async {
+        let host = InboxHost(connection: "ghp_main")
+        let model = await signedIn(host)
+        await model.inbox.activate()
+        await host.drop(3)
+        await model.inbox.poll()
+        #expect(model.inbox.error == nil && model.inbox.notifications.count == 2)
+        await host.drop(3)
+        await model.inbox.refresh()
+        #expect(model.inbox.error == GitHubAPIError.networkUnavailable.localizedDescription)
+        await model.inbox.poll()
+        #expect(model.inbox.error == nil)
+    }
+
     @Test("A pull request merged here is shown as merged at once")
     func merged() async {
         let model = await signedIn(InboxHost(connection: "ghp_main"))
@@ -348,6 +400,9 @@ actor InboxHost {
     private var touched: Set<Int> = []
     private var listsRemoved = false
     private var read: Set<Int> = []
+    private var isHidden = false
+    private var hasRepoScope = false
+    private var drops = 0
 
     init(connection: String = "ghu_app") { credentials = ["connection": #"{"token":"\#(connection)"}"#] }
 
@@ -358,6 +413,12 @@ actor InboxHost {
     func refuse(_ id: String, status: Int?) { refusals[id] = status }
     func touch(_ id: Int) { touched.insert(id) }
     func keepListingRemoved() { listsRemoved = true }
+    /// The repository is private: neither the GitHub App nor a token without the `repo` scope sees it.
+    func hidePrivateRepository() { isHidden = true }
+    func addRepoScope() { hasRepoScope = true }
+    /// The next requests never reach GitHub.
+    func drop(_ count: Int) { drops = count }
+    private func sees(_ token: String) -> Bool { !isHidden || (hasRepoScope && token == "ghp_inbox") }
     func count(_ path: String) -> Int { paths.count { $0 == path } }
 
     func request(_ method: String, _ parameters: GitHubValue) throws -> GitHubValue {
@@ -371,10 +432,12 @@ actor InboxHost {
         }
         let url = try #require(URLComponents(string: parameters["url"].text))
         let token = parameters["headers"]["Authorization"].text.replacingOccurrences(of: "Bearer ", with: "")
+        if drops > 0 { drops -= 1; throw URLError(.networkConnectionLost) }
         paths.append(url.path)
         switch url.path {
+        case "/repos/org/repo": return try sees(token) ? answer(.object(["full_name": .string("org/repo")])) : answer(.object(["message": .string("Not Found")]), status: 404)
         case "/user": return try answer(.object(["login": .string(token == "ghp_other" ? "someone" : "me")]))
-        case "/graphql": return try answer(.object(["data": threads(asked: parameters["body"].text)]))
+        case "/graphql": return try answer(.object(["data": sees(token) ? threads(asked: parameters["body"].text) : .object(["r0": .null])]))
         case "/notifications": return try list(url, token: token, since: parameters["headers"]["If-Modified-Since"].string)
         default: return try change(url.path, method: parameters["method"].text)
         }
@@ -387,7 +450,7 @@ actor InboxHost {
         let version = "v\(listed.count)-\(listed.first ?? 0)"
         if since == version { return try answer(.null, status: 304) }
         let rows = listed.dropFirst((page - 1) * 50).prefix(50).map { id in
-            GitHubValue.notification(id, path: "pulls/\(id)", updated: touched.contains(id) ? 5000 : id)
+            GitHubValue.notification(id, path: "pulls/\(id)", updated: touched.contains(id) ? 5000 : id, isPrivate: isHidden)
         }
         let last = max(1, (listed.count + 49) / 50)
         return try answer(.array(rows), headers: ["last-modified": .string(version),
@@ -422,13 +485,13 @@ actor InboxHost {
 extension GitHubValue {
     /// A notification as GitHub lists it; a higher `updated` is newer.
     static func notification(_ id: Int, repository: String = "org/repo", type: String = "PullRequest", path: String? = "pulls/1", title: String = "Change",
-                             reason: String = "subscribed", lastRead: Bool = false, comment: Bool = false, updated: Int? = nil) -> GitHubValue {
+                             reason: String = "subscribed", lastRead: Bool = false, comment: Bool = false, updated: Int? = nil, isPrivate: Bool = false) -> GitHubValue {
         let api = "https://api.github.com/repos/\(repository)/"
         return .object([
             "id": .string(String(id)), "reason": .string(reason), "unread": .bool(true),
             "updated_at": .string(Date(timeIntervalSince1970: 1_790_000_000 + Double(updated ?? id) * 60).formatted(.iso8601)),
             "last_read_at": lastRead ? .string("2026-01-01T00:00:00Z") : .null,
-            "repository": .object(["full_name": .string(repository)]),
+            "repository": .object(["full_name": .string(repository), "private": .bool(isPrivate)]),
             "subject": .object(["type": .string(type), "title": .string(title), "url": path.map { .string(api + $0) } ?? .null,
                                 "latest_comment_url": comment ? .string(api + "issues/comments/1") : .null]),
         ])

@@ -37,6 +37,7 @@ public struct GitHubNotification: Identifiable, Hashable, Sendable {
     public let number: Int?
     /// Whether a comment caused it, rather than a push or a change of state.
     public let hasComment: Bool
+    public let isPrivate: Bool
     private let subjectPath: String
 
     /// Nil when GitHub's row lacks what it takes to show or to clear the thread.
@@ -52,6 +53,7 @@ public struct GitHubNotification: Identifiable, Hashable, Sendable {
         reason = value["reason"].text
         lastReadAt = value["last_read_at"].date
         hasComment = !subject["latest_comment_url"].isNull
+        isPrivate = value["repository"]["private"].bool == true
         let path = subject["url"].string.flatMap(URL.init(string:))?.path ?? ""
         subjectPath = path
         number = kind == .pullRequest || kind == .issue ? path.split(separator: "/").last.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil } : nil

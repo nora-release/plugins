@@ -39,6 +39,8 @@ public struct GitHubCredentials: Codable, Sendable, Equatable, CustomStringConve
     public var canReadNotifications: Bool {
         token.hasPrefix("ghp_") || token.hasPrefix("gho_") || (token.utf8.count == 40 && token.allSatisfy(\.isHexDigit))
     }
+    /// Whether it signs in through Nora's GitHub App, which only reaches repositories it was given.
+    public var isAppSignIn: Bool { token.hasPrefix("ghu_") }
     public var isValid: Bool {
         Self.isValidToken(token) && (refreshToken.map(Self.isValidToken) ?? true)
             && (expiresAt?.timeIntervalSinceReferenceDate.isFinite ?? true)

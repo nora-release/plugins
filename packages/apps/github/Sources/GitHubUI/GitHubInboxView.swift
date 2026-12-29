@@ -42,6 +42,7 @@ struct GitHubInboxView: View {
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .cleanUp: GitHubInboxCleanUpView(inbox: inbox)
+            case .access: GitHubInboxAccessSheet(service: model.service)
             case .cleared: GitHubInboxClearedView(inbox: inbox, open: { url in Task { try? await model.service.openURL(url) } })
             }
         }
@@ -123,6 +124,10 @@ struct GitHubInboxView: View {
                     Button(GHL("Clean Up…")) { model.sheet = .cleanUp }
                     Toggle(GHL("Show Noise"), isOn: $model.showsNoise)
                     Button(GHL("Cleared Notifications…")) { model.sheet = .cleared }
+                    if !inbox.hiddenRepositories.isEmpty {
+                        Divider()
+                        Button(GHL("Private Repositories…")) { model.sheet = .access }
+                    }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle())
                 }
@@ -182,6 +187,17 @@ struct GitHubInboxView: View {
                 Text(error).lineLimit(3).textSelection(.enabled)
                 Spacer(minLength: 4)
                 Button(GHL("Close")) { model.service.dismissError() }.buttonStyle(.borderless)
+            }
+        }
+        if inbox.showsAccessNotice {
+            notice {
+                GitHubIcon(kind: .security, size: 14)
+                Text(GHL("Private repositories out of sight: \(inbox.hiddenRepositories.count)")).monospacedDigit().lineLimit(1)
+                Spacer(minLength: 4)
+                Button(GHL("Allow…")) { model.sheet = .access }.buttonStyle(.borderless)
+                    .accessibilityIdentifier("github.inbox.access")
+                Button { inbox.hideAccessNotice() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
+                    .buttonStyle(.borderless).help(GHL("Close")).accessibilityLabel(GHL("Close"))
             }
         }
         if let clearing = inbox.clearing {

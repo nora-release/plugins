@@ -39,6 +39,8 @@ public final class GitHubInbox {
     public private(set) var clearing: GitHubClearing?
     public internal(set) var error: String?
     private var memory = GitHubInboxMemory()
+    /// The threads GitHub was asked about and does not show to either token.
+    private var unseen: Set<String> = []
 
     @ObservationIgnored private var account: Account?
     @ObservationIgnored private var store: (any GitHubCredentialStore)?
@@ -117,10 +119,13 @@ public final class GitHubInbox {
         return GitHubAPI(token: connection.token, transport: transport)
     }
 
+    /// The token the inbox was given for itself, if any.
+    func savedToken() async -> String? { try? await store?.load()?.token }
+
     private func reset() {
         epoch += 1
         clearingTask?.cancel(); clearingTask = nil; clearing = nil
-        access = .unknown; notifications = []; states = [:]; noise = [:]; error = nil; isLoading = false
+        access = .unknown; notifications = []; states = [:]; noise = [:]; unseen = []; error = nil; isLoading = false
         login = nil; memory = GitHubInboxMemory(); lastModified = nil; loadedAt = nil; stateVersions = [:]; gone = [:]
     }
 
@@ -128,9 +133,14 @@ public final class GitHubInbox {
 
     /// Reads the whole inbox again.
     public func refresh() async {
+        error = nil
+        await reload(quietly: false)
+    }
+
+    private func reload(quietly: Bool) async {
         guard !isLoading, login != nil else { return }
         let current = epoch
-        isLoading = true; error = nil
+        isLoading = true
         defer { if epoch == current { isLoading = false } }
         do {
             let api = try await api()
@@ -145,11 +155,11 @@ public final class GitHubInbox {
             }
             let pinned = try await pinnedElsewhere(all, of: api)
             guard epoch == current else { return }
-            lastModified = first.lastModified; pollInterval = first.pollInterval; loadedAt = Date()
+            lastModified = first.lastModified; pollInterval = first.pollInterval; loadedAt = Date(); error = nil
             show(all + pinned)
             await loadStates()
             clearAutomatically()
-        } catch is CancellationError {} catch { if epoch == current { fail(error) } }
+        } catch is CancellationError {} catch { if epoch == current { fail(error, quietly: quietly) } }
     }
 
     /// The pinned threads the person has read on GitHub, which leaves them out of its list. They stay here
@@ -182,13 +192,17 @@ public final class GitHubInbox {
         }
     }
 
+    /// Looks once. A connection that drops for a moment is not worth a word: it looks again soon.
     func poll() async {
         guard access == .granted, !isLoading, clearing == nil else { return }
-        guard let loadedAt, Date().timeIntervalSince(loadedAt) < Self.reloadInterval else { return await refresh() }
+        guard let loadedAt, Date().timeIntervalSince(loadedAt) < Self.reloadInterval else { return await reload(quietly: loadedAt != nil) }
         let current = epoch
         do {
             let api = try await api()
-            guard let first = try await api.notifications(modifiedSince: lastModified), epoch == current else { return }
+            let answer = try await api.notifications(modifiedSince: lastModified)
+            guard epoch == current else { return }
+            error = nil
+            guard let first = answer else { return }
             lastModified = first.lastModified; pollInterval = first.pollInterval
             var fresh = first.notifications, page = 1
             // The newest come first, so the first page without news ends the search.
@@ -200,7 +214,7 @@ public final class GitHubInbox {
             show(fresh + notifications)
             await loadStates()
             clearAutomatically()
-        } catch is CancellationError {} catch { if epoch == current { fail(error) } }
+        } catch is CancellationError {} catch { if epoch == current { fail(error, quietly: true) } }
     }
 
     private func hasNews(_ page: some Collection<GitHubNotification>) -> Bool {
@@ -222,12 +236,13 @@ public final class GitHubInbox {
         let current = epoch
         let changed = notifications.filter { notification in notification.threadKey.map { stateVersions[$0] != notification.updatedAt } ?? false }
         guard !changed.isEmpty, let account, let transport else { return }
-        var missing = changed
+        var missing = changed, answered = false
         for source in [{ try await GitHubAPI(token: account.credentials().token, transport: transport) }, api] as [@MainActor () async throws -> GitHubAPI] {
             guard !missing.isEmpty, let api = try? await source() else { continue }
             let threads = missing.compactMap { notification in notification.number.map { (repository: notification.repository, number: $0) } }
             guard let found = try? await api.threadStates(threads) else { continue }
             guard epoch == current else { return }
+            answered = true
             for notification in missing {
                 guard let key = notification.threadKey, let state = found[key] else { continue }
                 states[key] = state
@@ -236,7 +251,19 @@ public final class GitHubInbox {
             missing.removeAll { $0.threadKey.map { found[$0] != nil } ?? true }
             findNoise()
         }
+        if answered { unseen = Set(missing.compactMap(\.threadKey)) }
     }
+
+    /// Asks again about the threads GitHub did not show, as after the person gave access to more.
+    public func readMissingStates() async { await loadStates() }
+
+    /// The private repositories whose issues and pull requests neither token can see.
+    public var hiddenRepositories: [String] {
+        Set(notifications.filter { $0.isPrivate && $0.threadKey.map(unseen.contains) == true }.map(\.repository)).sorted()
+    }
+
+    public var showsAccessNotice: Bool { memory.hidesAccessNotice != true && !hiddenRepositories.isEmpty }
+    public func hideAccessNotice() { memory.hidesAccessNotice = true; saveMemory() }
 
     /// Shows a pull request merged here as such, without waiting for GitHub to tell.
     func markMerged(repository: String, number: Int) {
@@ -249,7 +276,8 @@ public final class GitHubInbox {
         noise = GitHubNoiseFilter(rules: memory.rules).matches(notifications.filter { !memory.pinned.contains($0.id) }, states: states)
     }
 
-    private func fail(_ error: any Error) {
+    private func fail(_ error: any Error, quietly: Bool = false) {
+        if quietly, [.networkUnavailable, .serverUnavailable].contains(error as? GitHubAPIError) { return }
         switch error as? GitHubAPIError {
         case .notificationsNotConnected: access = .needsToken
         case .unauthenticated, .forbidden:

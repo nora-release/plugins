@@ -65,7 +65,7 @@ struct GitHubInboxGroup: Identifiable, Equatable {
 /// What the person is looking at in the inbox.
 @Observable @MainActor
 final class GitHubInboxModel {
-    enum Sheet: String, Identifiable { case cleanUp, cleared; var id: Self { self } }
+    enum Sheet: String, Identifiable { case cleanUp, cleared, access; var id: Self { self } }
 
     let service: GitHubService
     var filter = GitHubInboxFilter.all

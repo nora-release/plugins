@@ -4,7 +4,7 @@
 "Comment posted." = "Comment posted.";
 "Could not reach GitHub. Check your internet connection and try again." = "Could not reach GitHub. Check your internet connection and try again.";
 "Dependency updates" = "Dependency updates";
-"Device flow must be enabled in the GitHub App settings." = "Device flow must be enabled in the GitHub App settings.";
+"Device flow must be enabled in the OAuth app settings." = "Device flow must be enabled in the OAuth app settings.";
 "Enter a comment of at most 65,536 bytes." = "Enter a comment of at most 65,536 bytes.";
 "Enter a valid GitHub token." = "Enter a valid GitHub token.";
 "Finished, failed and cancelled GitHub Actions runs." = "Finished, failed and cancelled GitHub Actions runs.";
@@ -17,14 +17,13 @@
 "GitHub is calculating merge status. Refresh to check again." = "GitHub is calculating merge status. Refresh to check again.";
 "GitHub is temporarily unavailable. Try again later." = "GitHub is temporarily unavailable. Try again later.";
 "GitHub login is temporarily unavailable. Try again later." = "GitHub login is temporarily unavailable. Try again later.";
-"GitHub no longer accepts the inbox's token. Add a new one." = "GitHub no longer accepts the inbox's token. Add a new one.";
-"GitHub only shows notifications to a classic token, which starts with ghp_." = "GitHub only shows notifications to a classic token, which starts with ghp_.";
 "GitHub received too many login requests. Try again later." = "GitHub received too many login requests. Try again later.";
-"GitHub rejected the login request. Check the GitHub App configuration." = "GitHub rejected the login request. Check the GitHub App configuration.";
+"GitHub rejected the login request. Check the OAuth app configuration." = "GitHub rejected the login request. Check the OAuth app configuration.";
 "GitHub rejected the request. Check its content and repository rules." = "GitHub rejected the request. Check its content and repository rules.";
 "GitHub returned an invalid login response. Try connecting again." = "GitHub returned an invalid login response. Try connecting again.";
 "GitHub returned an unexpected response. Try again." = "GitHub returned an unexpected response. Try again.";
 "GitHub's request limit was reached. Wait a moment and try again." = "GitHub's request limit was reached. Wait a moment and try again.";
+"Give to Nora" = "Give to Nora";
 "Issues and pull requests that are over. Ones that mention you stay." = "Issues and pull requests that are over. Ones that mention you stay.";
 "Merge commit" = "Merge commit";
 "New commits only" = "New commits only";
@@ -39,12 +38,12 @@
 "Squash and merge" = "Squash and merge";
 "The GitHub authorization code expired. Start connecting again." = "The GitHub authorization code expired. Start connecting again.";
 "The GitHub connection expired. Connect again." = "The GitHub connection expired. Connect again.";
-"The inbox is not connected. Open Inbox in the GitHub panel and add a token." = "The inbox is not connected. Open Inbox in the GitHub panel and add a token.";
 "The PR changed. Refresh and confirm the latest commit before merging." = "The PR changed. Refresh and confirm the latest commit before merging.";
 "The comment result could not be confirmed. Refresh the conversation before trying again." = "The comment result could not be confirmed. Refresh the conversation before trying again.";
 "The latest commit or target branch is unavailable. Refresh this PR." = "The latest commit or target branch is unavailable. Refresh this PR.";
 "The merge result could not be confirmed. Refresh the PR before trying again." = "The merge result could not be confirmed. Refresh the PR before trying again.";
 "The requested GitHub page is invalid." = "The requested GitHub page is invalid.";
+"This connection cannot read notifications. Sign in with GitHub in the GitHub panel." = "This connection cannot read notifications. Sign in with GitHub in the GitHub panel.";
 "This PR has conflicts. Resolve them before merging." = "This PR has conflicts. Resolve them before merging.";
 "This PR is already closed or merged." = "This PR is already closed or merged.";
 "This conversation is locked or archived." = "This conversation is locked or archived.";
@@ -52,8 +51,6 @@
 "This organization requires SSO authorization. Authorize your GitHub connection for the organization and try again." = "This organization requires SSO authorization. Authorize your GitHub connection for the organization and try again.";
 "This repository is archived." = "This repository is archived.";
 "This repository is unavailable or your GitHub connection cannot access it." = "This repository is unavailable or your GitHub connection cannot access it.";
-"This token belongs to %@. Use one from %@, the connected account." = "This token belongs to %1$@. Use one from %2$@, the connected account.";
-"This token cannot read notifications. Create one with the notifications scope." = "This token cannot read notifications. Create one with the notifications scope.";
 "Update the source branch before merging." = "Update the source branch before merging.";
 "Workflow runs" = "Workflow runs";
 "Write access to this repository is required to merge." = "Write access to this repository is required to merge.";
@@ -62,6 +59,5 @@
 "Closed" = "Closed";
 "Draft" = "Draft";
 "Open" = "Open";
-"Give to Nora" = "Give to Nora";
 "Merge" = "Merge";
 "Refresh" = "Refresh";

@@ -64,51 +64,40 @@ struct GitHubNotificationTests {
 
 @Suite("The inbox") @MainActor
 struct GitHubInboxTests {
-    @Test("An account signed in through the GitHub App needs a token of its own")
-    func needsToken() async {
-        let host = InboxHost()
-        let model = await signedIn(host)
-        await model.inbox.activate()
-        #expect(model.inbox.access == .needsToken && model.inbox.error == nil)
-        #expect(await host.count("/notifications") == 0)
-    }
-
-    @Test("An account signed in with a classic token needs no other")
-    func classicSignIn() async {
-        let model = await signedIn(InboxHost(connection: "ghp_main"))
-        await model.inbox.activate()
-        #expect(model.inbox.access == .granted)
-        #expect(model.inbox.notifications.count == 2)
-    }
-
-    @Test("A token is kept only when it can read this account's notifications", arguments: [
-        ("github_pat_x", nil), ("ghp_other", "someone"), ("ghp_noscope", nil),
-    ] as [(String, String?)])
-    func refusedToken(token: String, owner: String?) async {
-        let host = InboxHost()
-        let model = await signedIn(host)
-        await model.inbox.activate()
-        await model.inbox.connect(token: token)
-        #expect(model.inbox.access == .needsToken)
-        #expect(model.inbox.error != nil)
-        if let owner { #expect(model.inbox.error?.contains(owner) == true) }
-        #expect(await host.credentials["notifications"] == nil)
-    }
-
-    @Test("Connecting reads every page and how each thread stands")
-    func connect() async {
-        let host = InboxHost()
+    @Test("The browser sign-in, or a classic token, opens the inbox", arguments: ["gho_main", "ghp_main"])
+    func signIn(token: String) async {
+        let host = InboxHost(connection: token)
         await host.fill(120)
         await host.setState(3, "MERGED")
         let model = await signedIn(host)
+        #expect(model.isBrowserSignIn == (token == "gho_main"))
         await model.inbox.activate()
-        await model.inbox.connect(token: " ghp_inbox\n")
         #expect(model.inbox.access == .granted && model.inbox.error == nil)
         #expect(model.inbox.notifications.count == 120)
         #expect(model.inbox.notifications.first?.id == "120")
         #expect(model.inbox.noise == ["3": .finished])
-        #expect(await host.credentials["notifications"]?.contains("ghp_inbox") == true)
         #expect(await host.count("/graphql") == 2)
+    }
+
+    @Test("A token that may not read notifications asks for another sign-in", arguments: [("github_pat_x", 0), ("ghp_noscope", 1)])
+    func refusedToken(token: String, asked: Int) async {
+        let host = InboxHost(connection: token)
+        let model = await signedIn(host)
+        await model.inbox.activate()
+        #expect(model.inbox.access == .refused && model.inbox.error == nil)
+        #expect(await host.count("/notifications") == asked)
+        await model.connectToken("ghp_main")
+        #expect(model.connections == 1 && model.inbox.access == .unknown)
+        await model.inbox.activate()
+        #expect(model.inbox.access == .granted && model.inbox.notifications.count == 2)
+    }
+
+    @Test("Nora's former GitHub App does not stay signed in")
+    func formerApp() async {
+        let host = InboxHost(connection: "ghu_app")
+        let model = await signedIn(host)
+        #expect(model.user == nil && model.error == nil)
+        #expect(await host.count("/user") == 0)
     }
 
     @Test("Looking again asks only what changed, and adds what is new")
@@ -269,14 +258,13 @@ struct GitHubInboxTests {
         #expect(model.inbox.cleared.allSatisfy { $0.rule == .finished })
     }
 
-    @Test("Private repositories neither token sees are named, until the inbox's token may read them")
+    @Test("Private repositories the connection does not see are named, until it may read them")
     func hiddenRepositories() async {
-        let host = InboxHost(), storage = InboxMemoryStorage()
+        let host = InboxHost(connection: "ghp_main"), storage = InboxMemoryStorage()
         await host.setState(1, "MERGED")
         await host.hidePrivateRepository()
         let model = await signedIn(host, storage: storage)
         await model.inbox.activate()
-        await model.inbox.connect(token: "ghp_inbox")
         #expect(model.inbox.hiddenRepositories == ["org/repo"] && model.inbox.showsAccessNotice)
         #expect(model.inbox.noise.isEmpty)
         #expect(await model.canRead(repository: "org/repo") == false)
@@ -288,11 +276,10 @@ struct GitHubInboxTests {
 
     @Test("Closing the notice about private repositories keeps it closed")
     func closedNotice() async {
-        let host = InboxHost(), storage = InboxMemoryStorage()
+        let host = InboxHost(connection: "ghp_main"), storage = InboxMemoryStorage()
         await host.hidePrivateRepository()
         let first = await signedIn(host, storage: storage)
         await first.inbox.activate()
-        await first.inbox.connect(token: "ghp_inbox")
         first.inbox.hideAccessNotice()
         let second = await signedIn(host, storage: storage)
         await second.inbox.activate()
@@ -366,12 +353,11 @@ struct GitHubInboxTests {
         #expect(await host.removed == ["1"])
     }
 
-    @Test("Disconnecting the account forgets the inbox and its token")
+    @Test("Disconnecting the account forgets the inbox")
     func disconnect() async {
         let host = InboxHost()
         let model = await signedIn(host)
         await model.inbox.activate()
-        await model.inbox.connect(token: "ghp_inbox")
         #expect(!model.inbox.notifications.isEmpty)
         await model.disconnect()
         #expect(model.inbox.notifications.isEmpty && model.inbox.access == .unknown)
@@ -433,8 +419,8 @@ struct GitHubInboxCommandsTests {
 
     private func commands(_ host: InboxHost, onDone: @escaping @Sendable ([String]) async -> Void = { _ in }) -> GitHubCommands {
         let transport = GitHubHostTransport { method, parameters in try await host.request(method, parameters) }
-        return GitHubCommands(api: GitHubAPI(token: "ghu_app", transport: transport),
-                              inbox: GitHubCommandInbox(api: { GitHubAPI(token: "ghp_inbox", transport: transport) }, onDone: onDone, pause: { _ in }))
+        return GitHubCommands(api: GitHubAPI(token: "gho_main", transport: transport),
+                              inbox: GitHubCommandInbox(onDone: onDone, pause: { _ in }))
     }
 }
 
@@ -450,8 +436,8 @@ final class InboxMemoryStorage: GitHubInboxStorage {
     func set(_ data: Data?, for key: String) { values[key] = data }
 }
 
-/// GitHub's notifications as Nora's network request sees them: a GitHub App's sign-in is refused, as the
-/// real ones are.
+/// GitHub's notifications as Nora's network request sees them: a token without the scope for them is refused, as
+/// the real ones are.
 actor InboxHost {
     var credentials: [String: String]
     private(set) var removed: [String] = []
@@ -468,7 +454,7 @@ actor InboxHost {
     private var drops = 0
     private var holdsLaterPages = false
 
-    init(connection: String = "ghu_app") { credentials = ["connection": #"{"token":"\#(connection)"}"#] }
+    init(connection: String = "gho_main") { credentials = ["connection": #"{"token":"\#(connection)"}"#] }
 
     func fill(_ count: Int) { ids = Array(1 ... count) }
     func setState(_ number: Int, _ state: String) { states[number] = state }
@@ -477,12 +463,12 @@ actor InboxHost {
     func refuse(_ id: String, status: Int?) { refusals[id] = status }
     func touch(_ id: Int) { touched.insert(id) }
     func keepListingRemoved() { listsRemoved = true }
-    /// The repository is private: neither the GitHub App nor a token without the `repo` scope sees it.
+    /// The repository is private: a token without the `repo` scope does not see it.
     func hidePrivateRepository() { isHidden = true }
     func addRepoScope() { hasRepoScope = true }
     /// The next requests never reach GitHub.
     func drop(_ count: Int) { drops = count }
-    private func sees(_ token: String) -> Bool { !isHidden || (hasRepoScope && token == "ghp_inbox") }
+    private var seesRepository: Bool { !isHidden || hasRepoScope }
     func count(_ path: String) -> Int { paths.count { $0 == path } }
 
     /// GitHub has not answered for any page but the first.
@@ -503,16 +489,16 @@ actor InboxHost {
         if drops > 0 { drops -= 1; throw URLError(.networkConnectionLost) }
         paths.append(url.path)
         switch url.path {
-        case "/repos/org/repo": return try sees(token) ? answer(.object(["full_name": .string("org/repo")])) : answer(.object(["message": .string("Not Found")]), status: 404)
-        case "/user": return try answer(.object(["login": .string(token == "ghp_other" ? "someone" : "me")]))
-        case "/graphql": return try answer(.object(["data": sees(token) ? threads(asked: parameters["body"].text) : .object(["r0": .null])]))
+        case "/repos/org/repo": return try seesRepository ? answer(.object(["full_name": .string("org/repo")])) : answer(.object(["message": .string("Not Found")]), status: 404)
+        case "/user": return try answer(.object(["login": .string("me")]))
+        case "/graphql": return try answer(.object(["data": seesRepository ? threads(asked: parameters["body"].text) : .object(["r0": .null])]))
         case "/notifications": return try list(url, token: token, since: parameters["headers"]["If-Modified-Since"].string)
         default: return try change(url.path, method: parameters["method"].text)
         }
     }
 
     private func list(_ url: URLComponents, token: String, since: String?) throws -> GitHubValue {
-        guard token.hasPrefix("ghp_"), token != "ghp_noscope" else { return try answer(.object(["message": .string("Resource not accessible")]), status: 403) }
+        guard token != "ghp_noscope" else { return try answer(.object(["message": .string("Resource not accessible")]), status: 403) }
         let page = url.queryItems?.first { $0.name == "page" }?.value.flatMap(Int.init) ?? 1
         let all = url.queryItems?.contains { $0.name == "all" && $0.value == "true" } == true
         // GitHub lists what is done as it does what was read.

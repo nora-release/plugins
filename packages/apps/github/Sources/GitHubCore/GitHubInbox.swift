@@ -10,11 +10,11 @@ public struct GitHubClearing: Equatable, Sendable {
 /// The person's GitHub notifications, with the noise among them told apart: the issues and pull requests that
 /// are open, read or not, and whatever else is unread, until they are done.
 ///
-/// GitHub refuses the account's own sign-in here, which belongs to a GitHub App, so the inbox reads with
-/// a classic token of the same account unless that is what the account signed in with.
+/// GitHub shows notifications to the browser sign-in and to a classic token with the scope for them, and to no
+/// other token an account may be connected with.
 @Observable @MainActor
 public final class GitHubInbox {
-    public enum Access: Sendable { case unknown, needsToken, granted }
+    public enum Access: Sendable { case unknown, refused, granted }
 
     /// What the inbox needs from the account it belongs to.
     struct Account {
@@ -38,15 +38,13 @@ public final class GitHubInbox {
     /// The rule each noisy notification matches, by its id. A pinned one is never noise.
     public private(set) var noise: [String: GitHubNoiseRule] = [:]
     public private(set) var isLoading = false
-    public private(set) var isConnecting = false
     public private(set) var clearing: GitHubClearing?
     public internal(set) var error: String?
     private var memory = GitHubInboxMemory()
-    /// The threads GitHub was asked about and does not show to either token.
+    /// The threads GitHub was asked about and does not show to this connection.
     private var unseen: Set<String> = []
 
     @ObservationIgnored private var account: Account?
-    @ObservationIgnored private var store: (any GitHubCredentialStore)?
     @ObservationIgnored private var transport: (any GitHubHTTPTransport)?
     @ObservationIgnored private let storage: any GitHubInboxStorage
     @ObservationIgnored private let pause: @Sendable (Duration) async throws -> Void
@@ -67,65 +65,28 @@ public final class GitHubInbox {
         self.pause = pause
     }
 
-    func configure(account: Account, store: any GitHubCredentialStore, transport: any GitHubHTTPTransport) {
-        self.account = account; self.store = store; self.transport = transport
+    func configure(account: Account, transport: any GitHubHTTPTransport) {
+        self.account = account; self.transport = transport
     }
 
     // MARK: Connecting
 
-    /// Reads the inbox for the first time, or finds that it needs a token.
+    /// Reads the inbox for the first time, or finds that this connection may not.
     public func activate() async {
         guard access == .unknown, let current = account?.login() else { return }
         if login != current { reset(); login = current; restoreMemory() }
         await refresh()
     }
 
-    /// Connects with a classic token of the same account.
-    public func connect(token: String) async {
-        let token = token.trimmingCharacters(in: .whitespacesAndNewlines), current = epoch
-        guard !isConnecting, let transport, let store, let login = account?.login() else { return }
-        guard GitHubCredentials.isValidToken(token) else { error = GitHubAPIError.invalidCredential.localizedDescription; return }
-        let credentials = GitHubCredentials(token: token)
-        guard credentials.canReadNotifications else {
-            error = GHC("GitHub only shows notifications to a classic token, which starts with ghp_."); return
-        }
-        isConnecting = true; error = nil
-        defer { isConnecting = false }
-        do {
-            let api = GitHubAPI(token: token, transport: transport)
-            let owner = try await api.currentUser()["login"].text
-            guard owner.caseInsensitiveCompare(login) == .orderedSame else {
-                error = GHC("This token belongs to \(owner). Use one from \(login), the connected account."); return
-            }
-            _ = try await api.notifications()
-            guard epoch == current else { return }
-            try await store.save(credentials)
-            guard epoch == current else { return }
-            access = .unknown
-            await activate()
-        } catch is CancellationError {} catch GitHubAPIError.forbidden, GitHubAPIError.notFound {
-            error = GHC("This token cannot read notifications. Create one with the notifications scope.")
-        } catch { self.error = error.localizedDescription }
+    private func api() async throws -> GitHubAPI {
+        guard let account, let transport else { throw GitHubAPIError.unauthenticated }
+        let api = try await GitHubAPI(token: account.credentials().token, transport: transport)
+        guard api.canReadNotifications else { throw GitHubAPIError.notificationsNotConnected }
+        return api
     }
 
-    /// Forgets the token and everything read with it. Pins and rules stay for the next time.
-    public func disconnect() async {
-        reset()
-        do { try await store?.remove() } catch { self.error = error.localizedDescription }
-    }
-
-    func api() async throws -> GitHubAPI {
-        guard let account, let store, let transport else { throw GitHubAPIError.unauthenticated }
-        if let saved = try await store.load() { return GitHubAPI(token: saved.token, transport: transport) }
-        let connection = try await account.credentials()
-        guard connection.canReadNotifications else { throw GitHubAPIError.notificationsNotConnected }
-        return GitHubAPI(token: connection.token, transport: transport)
-    }
-
-    /// The token the inbox was given for itself, if any.
-    func savedToken() async -> String? { try? await store?.load()?.token }
-
-    private func reset() {
+    /// Forgets everything read with a connection that ends. Pins and rules stay for the next time.
+    func reset() {
         epoch += 1
         clearingTask?.cancel(); clearingTask = nil; clearing = nil
         access = .unknown; notifications = []; threads = []; states = [:]; noise = [:]; unseen = []; error = nil; isLoading = false
@@ -267,34 +228,27 @@ public final class GitHubInbox {
         if kept.count < done.count { memory.done = kept; saveMemory() }
     }
 
-    /// Reads how the issues and pull requests stand: with the account's connection, which sees the private
-    /// repositories it was given, then with the inbox's token for the rest. Without this only the rules that
-    /// need it go unmatched, so a failure is not worth an error.
+    /// Reads how the issues and pull requests stand. Without this only the rules that need it go unmatched,
+    /// so a failure is not worth an error.
     private func loadStates() async {
         let current = epoch
         let changed = threads.filter { notification in notification.threadKey.map { stateVersions[$0] != notification.updatedAt } ?? false }
-        guard !changed.isEmpty, let account, let transport else { return }
-        var missing = changed, answered = false
-        for source in [{ try await GitHubAPI(token: account.credentials().token, transport: transport) }, api] as [@MainActor () async throws -> GitHubAPI] {
-            guard !missing.isEmpty, let api = try? await source() else { continue }
-            let threads = missing.compactMap { notification in notification.number.map { (repository: notification.repository, number: $0) } }
-            guard let found = try? await api.threadStates(threads) else { continue }
-            guard epoch == current else { return }
-            answered = true
-            for notification in missing {
-                guard let key = notification.threadKey, let state = found[key] else { continue }
-                states[key] = state
-                stateVersions[key] = notification.updatedAt
-            }
-            missing.removeAll { $0.threadKey.map { found[$0] != nil } ?? true }
+        guard !changed.isEmpty, let api = try? await api() else { return }
+        let asked = changed.compactMap { notification in notification.number.map { (repository: notification.repository, number: $0) } }
+        guard let found = try? await api.threadStates(asked), epoch == current else { return }
+        unseen = []
+        for notification in changed {
+            guard let key = notification.threadKey else { continue }
+            guard let state = found[key] else { unseen.insert(key); continue }
+            states[key] = state
+            stateVersions[key] = notification.updatedAt
         }
-        if answered { unseen = Set(missing.compactMap(\.threadKey)) }
     }
 
     /// Asks again about the threads GitHub did not show, as after the person gave access to more.
     public func readMissingStates() async { await settle(threads) }
 
-    /// The private repositories whose issues and pull requests neither token can see.
+    /// The private repositories whose issues and pull requests this connection cannot see.
     public var hiddenRepositories: [String] {
         Set(threads.filter { $0.isPrivate && $0.threadKey.map(unseen.contains) == true }.map(\.repository)).sorted()
     }
@@ -312,10 +266,10 @@ public final class GitHubInbox {
     private func fail(_ error: any Error, quietly: Bool = false) {
         if quietly, [.networkUnavailable, .serverUnavailable].contains(error as? GitHubAPIError) { return }
         switch error as? GitHubAPIError {
-        case .notificationsNotConnected: access = .needsToken
-        case .unauthenticated, .forbidden:
-            access = .needsToken
-            self.error = GHC("GitHub no longer accepts the inbox's token. Add a new one.")
+        case .notificationsNotConnected, .forbidden, .notFound: access = .refused
+        case .unauthenticated:
+            access = .refused
+            self.error = error.localizedDescription
         default: self.error = error.localizedDescription
         }
     }

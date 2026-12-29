@@ -84,7 +84,7 @@
     {
       "id": "com.nora.github.listNotifications",
       "title": "List GitHub Notifications",
-      "description": "List one page of the user's unread GitHub notifications, newest first: what each is about, why it was sent, and how its issue or pull request stands. `noise` names why one is likely not worth reading: checks, finished, dependencyBots, pushes or olderReleases. Needs the inbox to be connected in the GitHub panel.",
+      "description": "List one page of the user's unread GitHub notifications, newest first: what each is about, why it was sent, and how its issue or pull request stands. `noise` names why one is likely not worth reading: checks, finished, dependencyBots, pushes or olderReleases.",
       "inputSchemaJSON": "{\"type\":\"object\",\"properties\":{\"participating\":{\"type\":\"boolean\",\"description\":\"Only what the user takes part in or is mentioned in.\"},\"page\":{\"type\":\"integer\",\"minimum\":1}}}",
       "readOnly": true
     },

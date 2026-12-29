@@ -60,7 +60,7 @@ struct GitHubInboxDetailView: View {
     private func access(to item: GitHubValue) -> some View {
         ScrollArea {
             GitHubAccessView(service: service, title: GHL("Nora cannot see \(notification.repository) yet"),
-                             explanation: GHL("It is a private repository, and your GitHub sign-in here does not reach it. Either way works:"),
+                             explanation: GHL("It is a private repository, and your GitHub connection does not reach it."),
                              owners: [notification.repository.repositoryParts.owner]) {
                 guard await service.canRead(repository: notification.repository) else { return false }
                 // Loading the details takes this view away, and its task with it.

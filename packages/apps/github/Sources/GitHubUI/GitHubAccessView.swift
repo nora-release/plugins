@@ -3,10 +3,9 @@ import NoraUI
 import SwiftUI
 import ThemeKit
 
-/// Says why private repositories stay empty and gives both ways to open them to Nora. Once one is taken
-/// it looks again on its own, so coming back from the browser is enough.
+/// Says why private repositories stay empty and how to open them to Nora. Once the person sets out to, it looks
+/// again on its own, so coming back from the browser is enough.
 struct GitHubAccessView: View {
-    static let tokensPage = URL(string: "https://github.com/settings/tokens")!
     private static let interval = Duration.seconds(6)
     private static let attempts = 60
 
@@ -28,13 +27,14 @@ struct GitHubAccessView: View {
                 if let title { Text(title).font(.app(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true) }
                 Text(explanation).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
-            way(GHL("Add the repo scope to your token"),
-                GHL("Once for every repository. Open the inbox's token on GitHub, tick repo and save; the token stays the same. It then reaches your code too."),
-                button: GHL("Open My Tokens")) { try? await service.openURL(Self.tokensPage) }
-            if service.signsInWithApp {
-                way(GHL("Or choose repositories for Nora's GitHub app"),
-                    GHL("Once for each account or organization: \(owners.joined(separator: ", "))."),
-                    button: GHL("Choose Repositories")) { await service.manageAccess() }
+            if service.isBrowserSignIn {
+                way(GHL("Have the organization let Nora in"),
+                    GHL("Some organizations approve each app first. On GitHub, choose Grant or Request beside \(owners.joined(separator: ", "))."),
+                    button: GHL("Open GitHub"))
+            } else {
+                way(GHL("Add the repo scope to your token"),
+                    GHL("Open the token you connected with on GitHub, tick repo and save; the token stays the same. It then reaches your code too."),
+                    button: GHL("Open My Tokens"))
             }
             status
         }
@@ -43,13 +43,13 @@ struct GitHubAccessView: View {
         .accessibilityIdentifier("github.access")
     }
 
-    private func way(_ title: String, _ text: String, button: String, action: @escaping () async -> Void) -> some View {
+    private func way(_ title: String, _ text: String, button: String) -> some View {
         Block(variant: .outlined, gap: 8, padding: 14) {
             Text(title).font(.app(size: 13, weight: .medium))
             Text(text).font(.app(size: 12)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
             Button(button, icon: .linkSquare02) {
                 progress = .waiting
-                Task { await action() }
+                Task { await service.manageAccess() }
             }
         }
     }

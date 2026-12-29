@@ -28,7 +28,7 @@ public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
         case .unauthenticated:
             GHC("Your GitHub connection has expired. Connect again.")
         case .notificationsNotConnected:
-            GHC("The inbox is not connected. Open Inbox in the GitHub panel and add a token.")
+            GHC("This connection cannot read notifications. Sign in with GitHub in the GitHub panel.")
         case .forbidden:
             GHC("GitHub denied access. Check that your connection has read access to this repository.")
         case .ssoAuthorizationRequired:
@@ -61,53 +61,14 @@ public struct GitHubAPI: Sendable {
     /// A request that took longer than this to fail is not repeated: whoever waits for it has waited enough.
     private static let retryLimit = Duration.seconds(5)
 
-    /// Another token of the same account, for the repositories the first is refused.
-    struct Alternative: Sendable {
-        let token: String
-        let reach: GitHubReach
-    }
-
     private let token: String
-    private let alternative: Alternative?
     private let transport: any GitHubHTTPTransport
-    public init(token: String, transport: any GitHubHTTPTransport) { self.init(token: token, alternative: nil, transport: transport) }
-    init(token: String, alternative: Alternative?, transport: any GitHubHTTPTransport) {
-        self.token = token; self.alternative = alternative?.token == token ? nil : alternative; self.transport = transport
-    }
+    public init(token: String, transport: any GitHubHTTPTransport) { self.token = token; self.transport = transport }
 
-    /// `repository` names the one a path outside `/repos` is about.
-    public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", headers: [String: String] = [:], decodeJSON: Bool = true, repository: String? = nil) async throws -> GitHubResult {
-        func send(_ token: String) async throws -> GitHubResult {
-            try await self.send(token: token, path: path, method: method, body: body, expectedStatuses: expectedStatuses, accept: accept, headers: headers, decodeJSON: decodeJSON)
-        }
-        guard let alternative, let repository = (repository ?? Self.repository(inPath: path))?.lowercased() else { return try await send(token) }
-        let refusals: [GitHubAPIError] = [.notFound, .forbidden, .unauthenticated]
-        if alternative.reach.contains(repository) {
-            do { return try await send(alternative.token) }
-            catch let refusal as GitHubAPIError where refusals.contains(refusal) {
-                let result = try await send(token)
-                alternative.reach.remove(repository)
-                return result
-            }
-        }
-        do { return try await send(token) }
-        catch let refusal as GitHubAPIError where refusal == .notFound || refusal == .forbidden {
-            // Refused, so nothing was changed and the same request can go again.
-            do {
-                let result = try await send(alternative.token)
-                alternative.reach.insert(repository)
-                return result
-            } catch let error as GitHubAPIError where refusals.contains(error) { throw refusal }
-        }
-    }
+    /// Whether GitHub may show this connection the account's notifications.
+    var canReadNotifications: Bool { GitHubCredentials(token: token).canReadNotifications }
 
-    /// The repository a REST path is about, such as `vuejs/core` for `/repos/vuejs/core/pulls/1`.
-    private static func repository(inPath path: String) -> String? {
-        let parts = path.prefix { $0 != "?" }.split(separator: "/")
-        return parts.count >= 3 && parts[0] == "repos" ? "\(parts[1])/\(parts[2])" : nil
-    }
-
-    private func send(token: String, path: String, method: String, body: GitHubValue?, expectedStatuses: Set<Int>, accept: String, headers: [String: String], decodeJSON: Bool) async throws -> GitHubResult {
+    public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", headers: [String: String] = [:], decodeJSON: Bool = true) async throws -> GitHubResult {
         try Task.checkCancellation()
         guard GitHubCredentials.isValidToken(token), path.hasPrefix("/"), !path.hasPrefix("//"),
               let url = URL(string: "https://api.github.com" + path), url.host == "api.github.com", url.user == nil, url.password == nil else {

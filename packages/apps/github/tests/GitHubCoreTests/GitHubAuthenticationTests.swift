@@ -7,7 +7,7 @@ struct GitHubAuthenticationTests {
     private static let deviceCode = "1234567890abcdef1234567890abcdef12345678"
     private static let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-    @Test("Device authorization uses the configured public Client ID")
+    @Test("Device authorization asks for the repositories and notifications as the public Client ID")
     func deviceAuthorization() async throws {
         let clock = AuthenticationTestClock(Self.start)
         let transport = AuthenticationTestTransport([Self.deviceResponse])
@@ -24,7 +24,7 @@ struct GitHubAuthenticationTests {
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/x-www-form-urlencoded")
-        #expect(String(data: request.httpBody ?? Data(), encoding: .utf8) == "client_id=Iv1.test-app")
+        #expect(String(data: request.httpBody ?? Data(), encoding: .utf8) == "client_id=Iv1.test-app&scope=repo%20notifications")
         #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
     }
 
@@ -42,7 +42,7 @@ struct GitHubAuthenticationTests {
         let authorization = try await login.begin()
         let credentials = try await login.wait(for: authorization)
         #expect(clock.waits == [5, 5, 10, 20])
-        #expect(credentials.token == "ghu_access_test")
+        #expect(credentials.token == "gho_access_test")
         #expect(credentials.expiresAt == Self.start.addingTimeInterval(40 + 28_800))
         #expect(credentials.refreshToken == "ghr_refresh_test")
         #expect(credentials.refreshExpiresAt == Self.start.addingTimeInterval(40 + 15_897_600))
@@ -162,7 +162,7 @@ struct GitHubAuthenticationTests {
     @Test("Nonexpiring access tokens remain usable without refresh data")
     func nonexpiringToken() async throws {
         let clock = AuthenticationTestClock(Self.start)
-        let transport = AuthenticationTestTransport([#"{"access_token":"ghu_access_test","token_type":"bearer"}"#])
+        let transport = AuthenticationTestTransport([#"{"access_token":"gho_access_test","token_type":"bearer"}"#])
         let credentials = try await Self.login(transport, clock).wait(for: Self.authorization())
         #expect(credentials.expiresAt == nil)
         #expect(credentials.refreshToken == nil)
@@ -174,13 +174,13 @@ struct GitHubAuthenticationTests {
         let clock = AuthenticationTestClock(Self.start)
         let transport = AuthenticationTestTransport([Self.expiringTokenResponse])
         let oldCredentials = GitHubCredentials(
-            token: "ghu_old_access",
+            token: "gho_old_access",
             expiresAt: Self.start.addingTimeInterval(-1),
             refreshToken: "ghr_old+refresh",
             refreshExpiresAt: Self.start.addingTimeInterval(3600)
         )
         let refreshed = try await Self.login(transport, clock).refresh(oldCredentials)
-        #expect(refreshed.token == "ghu_access_test")
+        #expect(refreshed.token == "gho_access_test")
         #expect(refreshed.refreshToken == "ghr_refresh_test")
         #expect(refreshed.expiresAt == Self.start.addingTimeInterval(28_800))
         #expect(refreshed.refreshExpiresAt == Self.start.addingTimeInterval(15_897_600))
@@ -200,7 +200,7 @@ struct GitHubAuthenticationTests {
             try await login.refresh(GitHubCredentials(token: "github_pat_test"))
         }
         await #expect(throws: GitHubAuthenticationError.refreshExpired) {
-            try await login.refresh(GitHubCredentials(token: "ghu_access_test", refreshToken: "ghr_refresh_test", refreshExpiresAt: Self.start))
+            try await login.refresh(GitHubCredentials(token: "gho_access_test", refreshToken: "ghr_refresh_test", refreshExpiresAt: Self.start))
         }
         #expect(await transport.requests.isEmpty)
     }
@@ -210,7 +210,7 @@ struct GitHubAuthenticationTests {
         let clock = AuthenticationTestClock(Self.start)
         let transport = AuthenticationTestTransport([#"{"error":"bad_refresh_token","error_description":"private_token"}"#])
         await #expect(throws: GitHubAuthenticationError.refreshExpired) {
-            try await Self.login(transport, clock).refresh(GitHubCredentials(token: "ghu_access", refreshToken: "ghr_refresh"))
+            try await Self.login(transport, clock).refresh(GitHubCredentials(token: "gho_access", refreshToken: "ghr_refresh"))
         }
     }
 
@@ -264,7 +264,7 @@ struct GitHubAuthenticationTests {
     }
 
     private static var expiringTokenResponse: String {
-        #"{"access_token":"ghu_access_test","expires_in":28800,"refresh_token":"ghr_refresh_test","refresh_token_expires_in":15897600,"token_type":"bearer"}"#
+        #"{"access_token":"gho_access_test","expires_in":28800,"refresh_token":"ghr_refresh_test","refresh_token_expires_in":15897600,"token_type":"bearer"}"#
     }
 
     private static func authorization(expiresAt: Date = start.addingTimeInterval(900)) -> GitHubDeviceAuthorization {

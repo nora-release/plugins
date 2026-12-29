@@ -12,20 +12,19 @@ struct GitHubConnectionDialog: View {
         Modal(
             open: isOpen, title: GHL("Connect GitHub"), width: 440, cancelText: GHL("Done"), maskClosable: false,
             onCancel: { isOpen = false },
-            content: { GitHubConnectionView(service: service, dismiss: { isOpen = false }) },
+            content: { GitHubConnectionView(service: service) },
             footer: { buttons in
-                Button(GHL("Manage repository access"), variant: .link) { Task { await service.manageAccess() } }
+                if service.user != nil { Button(GHL("Manage repository access"), variant: .link) { Task { await service.manageAccess() } } }
                 Spacer(minLength: 0)
                 buttons.cancel
             }
         )
-        .onChange(of: service.user) { _, user in if user != nil { isOpen = false } }
+        .onChange(of: service.connections) { isOpen = false }
     }
 }
 
 struct GitHubConnectionView: View {
     let service: GitHubService
-    let dismiss: () -> Void
     @State private var token = ""
 
     private var hasToken: Bool { !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -63,9 +62,6 @@ struct GitHubConnectionView: View {
 
     private func connect() {
         guard hasToken else { return }
-        Task {
-            await service.connectToken(token)
-            if service.user != nil { token = ""; dismiss() }
-        }
+        Task { await service.connectToken(token) }
     }
 }

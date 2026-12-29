@@ -1,15 +1,14 @@
 import Foundation
 
-/// The agent's way to the inbox, which signs in on its own.
+/// The agent's way to the inbox on screen.
 public struct GitHubCommandInbox: Sendable {
-    let api: @Sendable () async throws -> GitHubAPI
     /// Told what was marked done, so an inbox on screen drops it.
     let onDone: @Sendable ([String]) async -> Void
     let pause: @Sendable (Duration) async throws -> Void
 
-    public init(api: @escaping @Sendable () async throws -> GitHubAPI, onDone: @escaping @Sendable ([String]) async -> Void = { _ in },
+    public init(onDone: @escaping @Sendable ([String]) async -> Void = { _ in },
                 pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
-        self.api = api; self.onDone = onDone; self.pause = pause
+        self.onDone = onDone; self.pause = pause
     }
 }
 
@@ -20,8 +19,8 @@ extension GitHubCommands {
 
     func listNotifications(_ arguments: GitHubCommandArguments) async throws -> GitHubValue {
         let page = try arguments.page(), participating = try arguments.flag("participating") ?? false
-        let source = try await notificationsAPI()
-        guard let result = try await source.notifications(page: page, participating: participating) else { throw GitHubAPIError.invalidResponse }
+        try requireNotifications()
+        guard let result = try await api.notifications(page: page, participating: participating) else { throw GitHubAPIError.invalidResponse }
         let threads = result.notifications.compactMap { notification in notification.number.map { (repository: notification.repository, number: $0) } }
         // How a thread stands is a help in choosing, not a reason to fail the list.
         let states = threads.isEmpty ? [:] : (try? await api.threadStates(threads)) ?? [:]
@@ -35,12 +34,13 @@ extension GitHubCommands {
 
     /// Marks each done in turn. When GitHub refuses one, the answer says how far it came.
     func markNotificationsDone(_ arguments: GitHubCommandArguments) async throws -> GitHubValue {
-        let ids = try arguments.notificationIDs(maximum: Self.maximumDone), source = try await notificationsAPI()
+        let ids = try arguments.notificationIDs(maximum: Self.maximumDone)
+        try requireNotifications()
         var done: [String] = [], stopped: String?
         for id in ids {
             do {
                 if !done.isEmpty { try await inbox?.pause(Self.donePause) }
-                try await source.markNotificationDone(id)
+                try await api.markNotificationDone(id)
                 done.append(id)
             } catch is CancellationError { throw CancellationError() } catch {
                 if done.isEmpty { throw error }
@@ -54,9 +54,8 @@ extension GitHubCommands {
         return .object(answer)
     }
 
-    private func notificationsAPI() async throws -> GitHubAPI {
-        guard let inbox else { throw GitHubAPIError.notificationsNotConnected }
-        return try await inbox.api()
+    private func requireNotifications() throws {
+        guard api.canReadNotifications else { throw GitHubAPIError.notificationsNotConnected }
     }
 
     private static func notificationRow(_ notification: GitHubNotification, state: GitHubThreadState?, noise: GitHubNoiseRule?) -> GitHubValue {

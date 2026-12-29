@@ -54,7 +54,7 @@ final class GitHubPlugin: NSObject, AppExtension {
     private static func invokeCommand(_ request: NoraPluginRequest, model: GitHubService, panel: GitHubPanelReference) async throws -> NoraPluginResponse {
         guard request.method == "commands.execute" else { return NoraPluginResponse(error: "Unsupported GitHub plugin request.") }
         let input = try request.parameters(as: CommandInput.self)
-        let inbox = GitHubCommandInbox(api: { try await model.inboxAPIForCommands() }, onDone: { ids in await panel.model?.inbox.forget(ids) })
+        let inbox = GitHubCommandInbox(onDone: { ids in await panel.model?.inbox.forget(ids) })
         let commands = GitHubCommands(api: try await model.apiForCommands(), inbox: inbox)
         return try NoraPluginResponse(result: await commands.execute(commandID: input.commandID, arguments: input.arguments))
     }

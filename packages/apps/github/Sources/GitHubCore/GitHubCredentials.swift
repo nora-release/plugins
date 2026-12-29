@@ -39,8 +39,10 @@ public struct GitHubCredentials: Codable, Sendable, Equatable, CustomStringConve
     public var canReadNotifications: Bool {
         token.hasPrefix("ghp_") || token.hasPrefix("gho_") || (token.utf8.count == 40 && token.allSatisfy(\.isHexDigit))
     }
-    /// Whether it signs in through Nora's GitHub App, which only reaches repositories it was given.
-    public var isAppSignIn: Bool { token.hasPrefix("ghu_") }
+    /// Whether the account signed in through Nora in the browser, rather than with a token of the person's own.
+    public var isBrowserSignIn: Bool { token.hasPrefix("gho_") }
+    /// Whether it comes from the GitHub App that Nora signed in with before, which no longer renews it.
+    var isFromFormerApp: Bool { token.hasPrefix("ghu_") }
     public var isValid: Bool {
         Self.isValidToken(token) && (refreshToken.map(Self.isValidToken) ?? true)
             && (expiresAt?.timeIntervalSinceReferenceDate.isFinite ?? true)
@@ -57,9 +59,8 @@ public protocol GitHubCredentialStore: Sendable {
 
 public struct GitHubHostCredentialStore: GitHubCredentialStore {
     private let request: GitHubHostRequest
-    private let key: String
-    /// `connection` holds the account's sign-in and `notifications` the token the inbox reads with.
-    public init(request: @escaping GitHubHostRequest, key: String = "connection") { self.request = request; self.key = key }
+    private let key = "connection"
+    public init(request: @escaping GitHubHostRequest) { self.request = request }
     public func load() async throws -> GitHubCredentials? {
         let value = try await request("credentials.get", .object(["key": .string(key)]))
         guard !value.isNull else { return nil }

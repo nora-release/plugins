@@ -15,13 +15,11 @@ Brings GitHub into Nora: go through your notifications, follow pull requests, re
 
 1. Install the plugin and approve its extension in macOS when asked.
 2. Open the **GitHub** panel and choose **Continue with GitHub**.
-3. Enter the code Nora shows on GitHub and approve the request. You can also connect with a personal access token instead.
+3. Enter the code Nora shows on GitHub and approve the request. It asks for your repositories, private ones too, and your notifications.
 
-### The inbox
+You can also connect with a personal access token. GitHub shows notifications only to a classic one with the `notifications` scope, and private repositories only with `repo`; a fine-grained token cannot read notifications.
 
-GitHub only shows notifications to a classic personal access token, so the inbox asks for one the first time you open it. **Create a Token on GitHub** opens the page with the `notifications` scope chosen, which is all it needs and gives no access to code. If you connected with a classic token that has this scope, the inbox uses that one.
-
-Signing in with GitHub only reaches the private repositories you chose for Nora's GitHub app, account by account. To reach all of them at once, add the `repo` scope to the inbox's token instead: the plugin, and the agent through it, then uses that token wherever the sign-in is refused. Until then the inbox says which private repositories are out of sight, and their finished issues and pull requests are not folded away.
+Some organizations approve each app before it sees their private repositories. The inbox says which ones are out of sight and opens the page on GitHub where you can ask for access; until then their finished issues and pull requests are not folded away.
 
 A notification cleared or marked as done leaves GitHub and cannot be brought back. The inbox looks for new ones while the panel is open.
 
@@ -31,6 +29,6 @@ A notification cleared or marked as done leaves GitHub and cannot be brought bac
 | --- | --- |
 | Network: `api.github.com`, `github.com`, `avatars.githubusercontent.com` | Reads and updates your notifications, pull requests, issues and repositories |
 | Network: `private-user-images.githubusercontent.com`, `user-images.githubusercontent.com`, `camo.githubusercontent.com` | Shows the pictures in issues, pull requests and comments, from where GitHub serves them |
-| Credentials | Keeps your GitHub sign-in and the inbox's token on this Mac |
+| Credentials | Keeps your GitHub sign-in on this Mac |
 | Open links | Opens a pull request or issue in your browser |
 | Chat | Sends a pull request or issue to a Nora chat |

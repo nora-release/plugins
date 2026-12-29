@@ -44,7 +44,7 @@ public enum GitHubAuthenticationError: Error, LocalizedError, Sendable, Equatabl
         case .authorizationExpired:
             GHC("The GitHub authorization code expired. Start connecting again.")
         case .deviceFlowDisabled:
-            GHC("Device flow must be enabled in the GitHub App settings.")
+            GHC("Device flow must be enabled in the OAuth app settings.")
         case .incorrectDeviceCode:
             GHC("GitHub could not verify this authorization code. Start connecting again.")
         case .refreshUnavailable, .refreshExpired:
@@ -56,12 +56,15 @@ public enum GitHubAuthenticationError: Error, LocalizedError, Sendable, Equatabl
         case .connectionFailed:
             GHC("GitHub could not be reached. Check your connection and try again.")
         case .requestRejected:
-            GHC("GitHub rejected the login request. Check the GitHub App configuration.")
+            GHC("GitHub rejected the login request. Check the OAuth app configuration.")
         }
     }
 }
 
 public struct GitHubDeviceLogin: Sendable {
+    /// The repositories the account can reach, private ones too, and its notifications.
+    static let scopes = "repo notifications"
+
     private let clientID: String
     private let transport: any GitHubHTTPTransport
     private let now: @Sendable () -> Date
@@ -85,7 +88,7 @@ public struct GitHubDeviceLogin: Sendable {
         try validateClientID()
         let response: DeviceResponse = try await send(
             endpoint: "https://github.com/login/device/code",
-            fields: [("client_id", clientID)]
+            fields: [("client_id", clientID), ("scope", Self.scopes)]
         )
         if let error = response.error { throw authenticationError(error) }
         guard let deviceCode = response.deviceCode, Self.isValidDeviceCode(deviceCode),

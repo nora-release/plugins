@@ -3,7 +3,7 @@ import Foundation
 public struct GitHubSession: Sendable {
     public static var clientID: String {
         let bundled = Bundle.main.object(forInfoDictionaryKey: "NoraGitHubClientID") as? String
-        return bundled?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Iv23liPZy7EARoSnYoYy"
+        return bundled?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Ov23lin2fEOtvV6aoRgd"
     }
     private let store: any GitHubCredentialStore
     private let transport: any GitHubHTTPTransport
@@ -14,10 +14,7 @@ public struct GitHubSession: Sendable {
     }
     public func replace(_ credentials: GitHubCredentials?) async throws { try await coordinator.replace(credentials, store: store) }
     public func activeCredentials() async throws -> GitHubCredentials { try await coordinator.activeCredentials(store: store, transport: transport) }
-    public func api() async throws -> GitHubAPI { try await api(alternative: nil) }
-    func api(alternative: GitHubAPI.Alternative?) async throws -> GitHubAPI {
-        try await GitHubAPI(token: activeCredentials().token, alternative: alternative, transport: transport)
-    }
+    public func api() async throws -> GitHubAPI { try await GitHubAPI(token: activeCredentials().token, transport: transport) }
 }
 
 /// Scenes share credential ordering while retaining their own authenticated host connections.
@@ -46,7 +43,7 @@ public actor GitHubCredentialCoordinator {
         let saved = try await store.load()
         guard current == epoch else { throw CancellationError() }
         if version != credentialVersion { return try await activeCredentials(store: store, transport: transport) }
-        guard let credentials = saved, credentials.isValid else { throw GitHubAPIError.unauthenticated }
+        guard let credentials = saved, credentials.isValid, !credentials.isFromFormerApp else { throw GitHubAPIError.unauthenticated }
         guard let expiresAt = credentials.expiresAt, expiresAt.timeIntervalSinceNow <= 60 else { return credentials }
         guard credentials.refreshToken != nil else { throw GitHubAPIError.unauthenticated }
         if let refresh {

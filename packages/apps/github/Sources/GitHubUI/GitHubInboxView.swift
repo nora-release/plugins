@@ -18,10 +18,10 @@ struct GitHubInboxView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let hasSidebar = inbox.access != .needsToken && geometry.size.width >= Self.sideBySideWidth
+            let hasSidebar = inbox.access != .refused && geometry.size.width >= Self.sideBySideWidth
             Group {
-                if inbox.access == .needsToken {
-                    setup
+                if inbox.access == .refused {
+                    signIn
                 } else if hasSidebar {
                     HStack(spacing: 0) {
                         sidebar
@@ -38,7 +38,7 @@ struct GitHubInboxView: View {
         .clipped()
         .background { keys }
         .background { dialogs }
-        .task(id: model.service.user?["login"].text) { await inbox.activate() }
+        .task(id: model.service.connections) { await inbox.activate() }
         .task(id: inbox.access == .granted) { if inbox.access == .granted { await inbox.follow() } }
         .task(id: model.selected?.id) { await model.openSelection() }
         .accessibilityIdentifier("github.inbox")
@@ -93,11 +93,11 @@ struct GitHubInboxView: View {
         content().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.themed { $0.window.background })
     }
 
-    private var setup: some View {
+    private var signIn: some View {
         page {
             VStack(spacing: 0) {
                 GitHubAccountMenu(service: model.service, reconnect: reconnect).padding(12).frame(maxWidth: .infinity, alignment: .trailing)
-                GitHubInboxSetupView(inbox: inbox, openURL: { url in Task { try? await model.service.openURL(url) } })
+                GitHubInboxSignInView(error: inbox.error, reconnect: reconnect)
             }
         }
     }

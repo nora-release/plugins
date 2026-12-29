@@ -62,7 +62,7 @@ List GitHub Notifications gives one page at a time; `participating` keeps to wha
 
 To help the user through them, tell what needs them first, such as review requests and mentions, and sum up the rest. Marking done cannot be undone: say how many would go and of what kind, and wait for a yes, unless the user asked for exactly that. Clear in groups of up to 30. Afterwards list the first page again, since the pages move up as notifications go.
 
-The inbox has a token of its own. If a tool reports that the inbox is not connected, ask the user to open Inbox in the GitHub panel and add one, and stop there; Read From GitHub cannot read notifications either.
+If a tool reports that the connection cannot read notifications, ask the user to sign in with GitHub in the GitHub panel, and stop there; Read From GitHub cannot read them either.
 
 ## Code Stays In Git
 

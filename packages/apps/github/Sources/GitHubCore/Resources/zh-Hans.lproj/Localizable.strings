@@ -4,7 +4,7 @@
 "Comment posted." = "留言已发送。";
 "Could not reach GitHub. Check your internet connection and try again." = "无法连接 GitHub，请检查网络后重试。";
 "Dependency updates" = "依赖更新";
-"Device flow must be enabled in the GitHub App settings." = "需要在 GitHub App 设置中启用 Device flow。";
+"Device flow must be enabled in the OAuth app settings." = "需要先在 OAuth App 设置中启用 Device Flow。";
 "Enter a comment of at most 65,536 bytes." = "请输入不超过 65,536 字节的留言。";
 "Enter a valid GitHub token." = "请输入有效的 GitHub token。";
 "Finished, failed and cancelled GitHub Actions runs." = "已完成、失败和取消的 GitHub Actions 运行。";
@@ -17,14 +17,13 @@
 "GitHub is calculating merge status. Refresh to check again." = "GitHub 正在计算合并状态，请刷新后再确认。";
 "GitHub is temporarily unavailable. Try again later." = "GitHub 暂时不可用，请稍后重试。";
 "GitHub login is temporarily unavailable. Try again later." = "GitHub 登录暂时不可用，请稍后重试。";
-"GitHub no longer accepts the inbox's token. Add a new one." = "GitHub 不再接受收件箱的令牌，请换一个新的。";
-"GitHub only shows notifications to a classic token, which starts with ghp_." = "GitHub 只允许 classic token 读取通知，它以 ghp_ 开头。";
 "GitHub received too many login requests. Try again later." = "GitHub 收到了过多登录请求，请稍后重试。";
-"GitHub rejected the login request. Check the GitHub App configuration." = "GitHub 拒绝了登录请求，请检查 GitHub App 配置。";
+"GitHub rejected the login request. Check the OAuth app configuration." = "GitHub 拒绝了登录请求。请检查 OAuth App 的配置。";
 "GitHub rejected the request. Check its content and repository rules." = "GitHub 拒绝了请求，请检查内容和仓库规则。";
 "GitHub returned an invalid login response. Try connecting again." = "GitHub 返回了无效的登录结果，请重新连接。";
 "GitHub returned an unexpected response. Try again." = "GitHub 返回了无效结果，请重试。";
 "GitHub's request limit was reached. Wait a moment and try again." = "GitHub 请求次数已达上限，请稍后重试。";
+"Give to Nora" = "交给 Nora";
 "Issues and pull requests that are over. Ones that mention you stay." = "已经结束的议题和拉取请求，提到你的会保留。";
 "Merge commit" = "合并提交";
 "New commits only" = "只有新提交";
@@ -39,12 +38,12 @@
 "Squash and merge" = "压缩并合并";
 "The GitHub authorization code expired. Start connecting again." = "GitHub 授权码已过期，请重新连接。";
 "The GitHub connection expired. Connect again." = "GitHub 登录已过期，请重新连接。";
-"The inbox is not connected. Open Inbox in the GitHub panel and add a token." = "收件箱还没有连接。请在 GitHub 面板打开收件箱并添加令牌。";
 "The PR changed. Refresh and confirm the latest commit before merging." = "PR 已发生变化，请刷新后确认最新提交再合并。";
 "The comment result could not be confirmed. Refresh the conversation before trying again." = "无法确认留言是否已发送，请刷新讨论后再尝试。";
 "The latest commit or target branch is unavailable. Refresh this PR." = "无法获取最新提交或目标分支，请刷新这条 PR。";
 "The merge result could not be confirmed. Refresh the PR before trying again." = "无法确认合并结果，请刷新 PR 后再尝试。";
 "The requested GitHub page is invalid." = "GitHub 页码无效。";
+"This connection cannot read notifications. Sign in with GitHub in the GitHub panel." = "这个连接读不到通知。请在 GitHub 面板中用 GitHub 登录。";
 "This PR has conflicts. Resolve them before merging." = "这条 PR 存在冲突，请解决后再合并。";
 "This PR is already closed or merged." = "这条 PR 已关闭或已合并。";
 "This conversation is locked or archived." = "此讨论已锁定或归档。";
@@ -52,8 +51,6 @@
 "This organization requires SSO authorization. Authorize your GitHub connection for the organization and try again." = "此组织需要 SSO 授权，请为 GitHub 连接授权后重试。";
 "This repository is archived." = "此仓库已归档。";
 "This repository is unavailable or your GitHub connection cannot access it." = "找不到仓库或尚未授权。";
-"This token belongs to %@. Use one from %@, the connected account." = "这个令牌属于 %1$@，请使用已连接账号 %2$@ 的令牌。";
-"This token cannot read notifications. Create one with the notifications scope." = "这个令牌不能读取通知，请创建一个带 notifications 权限的令牌。";
 "Update the source branch before merging." = "更新来源分支后再合并。";
 "Workflow runs" = "工作流运行";
 "Write access to this repository is required to merge." = "合并需要此仓库的写入权限。";
@@ -62,6 +59,5 @@
 "Closed" = "已关闭";
 "Draft" = "草稿";
 "Open" = "打开";
-"Give to Nora" = "交给 Nora";
 "Merge" = "合并";
 "Refresh" = "刷新";

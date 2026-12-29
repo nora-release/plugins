@@ -75,6 +75,10 @@ final class GitHubInboxModel {
     var showsNoise = false
     var selection: String?
     var sheet: Sheet?
+    /// The list, beside the details.
+    var sidebar = GitHubPanelSidebar()
+    /// The groups whose notifications are folded away, by id.
+    private var foldedGroups: Set<String> = []
     /// Counts the times the search was asked for; each puts the keyboard there.
     private(set) var searchRequests = 0
 
@@ -103,12 +107,28 @@ final class GitHubInboxModel {
         return Dictionary(uniqueKeysWithValues: GitHubInboxFilter.allCases.map { filter in (filter, candidates.count(where: filter.includes)) })
     }
 
-    func focusSearch() { searchRequests += 1 }
+    /// Brings the list into sight, then puts the keyboard in its search field.
+    func focusSearch() {
+        let hidden = sidebar.isAvailable ? !sidebar.isVisible : selection != nil
+        if sidebar.isAvailable { sidebar.isVisible = true } else { selection = nil }
+        guard hidden else { searchRequests += 1; return }
+        Task {
+            // A list that was folded away takes no keyboard until it has begun to open.
+            try? await Task.sleep(for: .milliseconds(80))
+            searchRequests += 1
+        }
+    }
+
+    /// A search looks into the folded groups too.
+    func isFolded(_ group: GitHubInboxGroup) -> Bool { query.isEmpty && foldedGroups.contains(group.id) }
+
+    func toggle(_ group: GitHubInboxGroup) { foldedGroups.formSymmetricDifference([group.id]) }
 
     /// Selects the next or the previous notification in the order they are listed.
     func move(_ step: Int) {
         let rows = groups.flatMap(\.notifications)
         guard !rows.isEmpty else { return }
+        defer { foldedGroups.subtract(groups.filter { $0.notifications.contains { $0.id == selection } }.map(\.id)) }
         guard let index = rows.firstIndex(where: { $0.id == selection }) else {
             selection = (step > 0 ? rows.first : rows.last)?.id
             return

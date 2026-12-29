@@ -10,7 +10,7 @@ struct GitHubChecksView: View {
     private var statuses: [GitHubValue] { service.sections[.statuses]?.items ?? [] }
 
     var body: some View {
-        ScrollView {
+        ScrollArea {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if checks.isEmpty, workflows.isEmpty, service.sections[.checks]?.loading == true { GitHubSkeleton(rows: 4, inset: 0) }
                 ForEach(workflows, id: \.id) { run in GitHubWorkflowView(service: service, run: run) }

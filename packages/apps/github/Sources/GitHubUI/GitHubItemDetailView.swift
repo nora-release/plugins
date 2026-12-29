@@ -34,7 +34,7 @@ struct GitHubItemDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GitHubItemHeader(service: service, item: item).padding(.horizontal, 24).padding(.top, 18)
+            GitHubItemHeader(item: item).padding(.horizontal, 24).padding(.top, 4)
             tabs.padding(.top, 14).padding(.horizontal, 24)
             Group {
                 if service.isLoadingDetail {
@@ -163,7 +163,7 @@ struct GitHubItemDetailView: View {
         }
     }
     private var commitList: some View {
-        ScrollView {
+        ScrollArea {
             LazyVStack(spacing: 0) {
                 if service.sections[.commits]?.loading == true && service.sections[.commits]?.items.isEmpty != false { GitHubSkeleton(rows: 5) }
                 ForEach(service.sections[.commits]?.items ?? [], id: \.id) { value in
@@ -185,9 +185,8 @@ struct GitHubItemDetailView: View {
     }
 }
 
-/// What is open: the title, number, state, and who proposes what, above the tabs.
+/// What is open: the title, state, and who proposes what, above the tabs.
 private struct GitHubItemHeader: View {
-    @Bindable var service: GitHubService
     let item: GitHubValue
 
     private var summary: String {
@@ -204,16 +203,10 @@ private struct GitHubItemHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                (Text(item.title) + Text(verbatim: "  #\(item["number"].int ?? 0)").foregroundStyle(.textSecondary))
-                    .font(.app(size: 18, weight: .semibold))
-                    .lineLimit(2).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let url = URL(string: item["html_url"].text), url.scheme == "https" {
-                    GitHubIconButton(icon: .linkSquare02, title: GHL("Open on GitHub")) { Task { try? await service.openURL(url) } }
-                    .accessibilityIdentifier("github.details.openOnGitHub")
-                }
-            }
+            Text(item.title)
+                .font(.app(size: 18, weight: .semibold))
+                .lineLimit(2).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 GitHubStatePill(item: item)
                 GitHubAvatar(person: item.person, size: 18)
@@ -233,7 +226,7 @@ private struct GitHubDetailColumns<Content: View, Aside: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
+            ScrollArea {
                 HStack(alignment: .top, spacing: 24) {
                     content.frame(maxWidth: .infinity, alignment: .leading)
                     if geometry.size.width >= 820 { aside.frame(width: 210) }

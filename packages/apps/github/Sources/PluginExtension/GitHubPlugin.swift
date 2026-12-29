@@ -42,7 +42,7 @@ final class GitHubPlugin: NSObject, AppExtension {
             Task { @MainActor in await runtime.connect(host) }
         })
         return PrimitiveAppExtensionScene(id: GitHubPanelRuntime.panelID,
-            content: { GitHubThemedPanel(service: runtime.model) }, onConnection: { service.accept(connection: $0) })
+            content: { GitHubThemedPanel(model: runtime.panel) }, onConnection: { service.accept(connection: $0) })
     }
 
     fileprivate static func configure(_ model: GitHubService, host: NoraPluginHostClient) {
@@ -62,11 +62,11 @@ final class GitHubPlugin: NSObject, AppExtension {
 
 /// The panel in the theme Nora is in.
 private struct GitHubThemedPanel: View {
-    let service: GitHubService
+    let model: GitHubPanelModel
     private let store = NoraThemeStore.shared
 
     var body: some View {
-        GitHubPanel(service: service, theme: store.theme?.id, isDark: store.theme?.isDark)
+        GitHubPanel(model: model, theme: store.theme?.id, isDark: store.theme?.isDark)
     }
 }
 
@@ -78,9 +78,15 @@ private final class GitHubPanelReference {
 @MainActor
 private final class GitHubPanelRuntime {
     nonisolated static let panelID = "com.nora.github.panel"
-    let model: GitHubService
-    init(credentialCoordinator: GitHubCredentialCoordinator) { model = GitHubService(credentialCoordinator: credentialCoordinator) }
+    let panel: GitHubPanelModel
+    var model: GitHubService { panel.service }
     private var host: NoraPluginHostClient?
+    private var isPresenting = false
+    private var presentsAgain = false
+
+    init(credentialCoordinator: GitHubCredentialCoordinator) {
+        panel = GitHubPanelModel(service: GitHubService(credentialCoordinator: credentialCoordinator))
+    }
 
     func connect(_ host: NoraPluginHostClient) async {
         self.host = host
@@ -98,7 +104,19 @@ private final class GitHubPanelRuntime {
         }
     }
 
+    /// One at a time, so a drag of the sidebar's edge sends only where it is by then.
     private func present() async {
+        presentsAgain = true
+        guard !isPresenting else { return }
+        isPresenting = true
+        defer { isPresenting = false }
+        while presentsAgain {
+            presentsAgain = false
+            await send()
+        }
+    }
+
+    private func send() async {
         guard let host else { return }
         let item = model.detail
         let status = item.map { item in
@@ -113,9 +131,11 @@ private final class GitHubPanelRuntime {
             }
         }
         actions.append(NoraPluginPanelAction(id: "refresh", title: GitHubLocalization.text("Refresh"), systemImage: "arrow.clockwise", isEnabled: !model.isLoadingDetail))
+        let sidebar = panel.sidebar
         do {
             try await host.present(NoraPluginPanelPresentation(panelID: Self.panelID, title: item?["title"].string,
-                number: item?["number"].int, status: status, hasSidebar: false, actions: actions))
+                number: item?["number"].int, status: status, hasSidebar: sidebar.isAvailable, sidebarVisible: sidebar.isVisible,
+                sidebarWidth: Double(sidebar.width), actions: actions))
         } catch {}
     }
 }

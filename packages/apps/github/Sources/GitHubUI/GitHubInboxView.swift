@@ -4,9 +4,8 @@ import NoraUI
 import SwiftUI
 import ThemeKit
 
-/// The person's GitHub notifications: the list on the left, and what is selected on the right.
+/// The person's GitHub notifications: the list in the window's sidebar, and what is selected beside it.
 struct GitHubInboxView: View {
-    private static let listWidth: CGFloat = 340
     /// Below this the list and the details take turns.
     private static let sideBySideWidth: CGFloat = 860
 
@@ -19,23 +18,24 @@ struct GitHubInboxView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            if inbox.access == .needsToken {
-                VStack(spacing: 0) {
-                    header
-                    GitHubInboxSetupView(inbox: inbox, openURL: { url in Task { try? await model.service.openURL(url) } })
+            let hasSidebar = inbox.access != .needsToken && geometry.size.width >= Self.sideBySideWidth
+            Group {
+                if inbox.access == .needsToken {
+                    setup
+                } else if hasSidebar {
+                    HStack(spacing: 0) {
+                        sidebar
+                        page { detail(back: nil) }
+                    }
+                } else if model.selected != nil {
+                    page { detail(back: { model.selection = nil }) }
+                } else {
+                    page { list }
                 }
-            } else if geometry.size.width >= Self.sideBySideWidth {
-                HStack(spacing: 0) {
-                    list.frame(width: Self.listWidth)
-                    Rectangle().fill(Color.themed { $0.content.border }).frame(width: 1)
-                    detail(back: nil)
-                }
-            } else if model.selected != nil {
-                detail(back: { model.selection = nil })
-            } else {
-                list
             }
+            .onChange(of: hasSidebar, initial: true) { _, hasSidebar in model.sidebar.isAvailable = hasSidebar }
         }
+        .clipped()
         .background { keys }
         .background { dialogs }
         .task(id: model.service.user?["login"].text) { await inbox.activate() }
@@ -79,26 +79,41 @@ struct GitHubInboxView: View {
 
     // MARK: List
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text(GHL("Inbox")).font(.app(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
-            GitHubAccountMenu(service: model.service, reconnect: reconnect)
+    /// As wide as the person drags its edge, on the ground of Nora's own sidebars.
+    private var sidebar: some View {
+        DraggablePanel(
+            size: $model.sidebar.width, defaultSize: GitHubPanelSidebar().width,
+            placement: .left, min: 240, max: 380, expand: .constant(model.sidebar.isVisible), expandable: false,
+            backgroundColor: .themed { $0.window.sidebar }, showHandleWideArea: false,
+            handleLabel: GHL("Inbox"), handleIdentifier: "github.inbox.sidebarResizeHandle"
+        ) { list }
+    }
+
+    private func page(@ViewBuilder _ content: () -> some View) -> some View {
+        content().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.themed { $0.window.background })
+    }
+
+    private var setup: some View {
+        page {
+            VStack(spacing: 0) {
+                GitHubAccountMenu(service: model.service, reconnect: reconnect).padding(12).frame(maxWidth: .infinity, alignment: .trailing)
+                GitHubInboxSetupView(inbox: inbox, openURL: { url in Task { try? await model.service.openURL(url) } })
+            }
         }
-        .padding(.horizontal, 14).frame(height: 52)
     }
 
     private var list: some View {
         VStack(spacing: 0) {
-            header
-            HStack(spacing: 6) {
-                search
-                menu
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    search
+                    menu
+                    GitHubAccountMenu(service: model.service, reconnect: reconnect)
+                }
+                filters
+                notices
             }
-            .padding(.horizontal, 14)
-            filters.padding(.horizontal, 14).padding(.vertical, 8)
-            Divider()
-            notices
+            .padding(8)
             content
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -115,7 +130,7 @@ struct GitHubInboxView: View {
 
     private var menu: some View {
         DropdownMenu(items: menuItems, placement: .bottomRight) {
-            ActionIcon(icon: .moreHorizontal, title: GHL("Inbox options"), size: .custom(blockSize: 32, borderRadius: 8, size: 16))
+            ActionIcon(icon: .moreHorizontal, title: GHL("Inbox options"), size: .custom(blockSize: 28, borderRadius: 6, size: 16))
         }
     }
 
@@ -134,16 +149,25 @@ struct GitHubInboxView: View {
         return items
     }
 
+    /// How many each filter leaves, where the sidebar is wide enough for the numbers; else they are in the tooltips.
     private var filters: some View {
         let counts = model.counts
-        return Segmented(
-            options: GitHubInboxFilter.allCases.map { filter in
-                SegmentedOption(value: filter, label: String(counts[filter] ?? 0), icon: filter.icon, title: filter.title)
-            },
-            value: $model.filter, size: .small, block: true
-        )
+        return ViewThatFits(in: .horizontal) {
+            filters(counts, showsCounts: true)
+            filters(counts, showsCounts: false)
+        }
         .monospacedDigit()
         .accessibilityIdentifier("github.inbox.filter")
+    }
+
+    private func filters(_ counts: [GitHubInboxFilter: Int], showsCounts: Bool) -> some View {
+        Segmented(
+            options: GitHubInboxFilter.allCases.map { filter in
+                let count = counts[filter] ?? 0
+                return SegmentedOption(value: filter, label: showsCounts ? count > 99 ? "99+" : String(count) : nil, icon: filter.icon, title: "\(filter.title) · \(count)")
+            },
+            value: $model.filter, size: .small, block: true, styles: SegmentedStyles(itemPaddingInline: 5)
+        )
     }
 
     // MARK: Notices
@@ -173,10 +197,9 @@ struct GitHubInboxView: View {
                 Progress(percent: Double(clearing.done) / Double(max(1, clearing.total)) * 100, showInfo: false, strokeWidth: 2)
             }
         } else if !inbox.noise.isEmpty, !model.showsNoise {
-            notice(GHL("\(inbox.noise.count) folded away as noise"), icon: .clean) {
-                Button(GHL("Clean Up…"), variant: .text, size: .small) { model.sheet = .cleanUp }
-                    .accessibilityIdentifier("github.inbox.cleanUp")
-            }
+            ListRow(ListItem(label: GHL("\(inbox.noise.count) folded away as noise"), icon: .clean) { _ in model.sheet = .cleanUp })
+                .tooltip(GHL("Clean Up…"))
+                .accessibilityIdentifier("github.inbox.cleanUp")
         }
     }
 
@@ -189,9 +212,8 @@ struct GitHubInboxView: View {
             HStack(spacing: 2, content: actions)
         }
         .font(.app(size: 12)).foregroundStyle(.textSecondary)
-        .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 5)
-        .background(Color.themed { $0.content.controlBackground })
-        .overlay(alignment: .bottom) { Divider() }
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 5)
+        .background(Color.themed { $0.content.controlBackground }, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
     @ViewBuilder private var content: some View {

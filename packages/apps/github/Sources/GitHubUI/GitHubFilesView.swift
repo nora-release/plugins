@@ -18,7 +18,7 @@ struct GitHubFilesView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            DraggablePanel(defaultSize: 240, placement: .left, min: 160, max: 400, expandable: false) { list }
+            DraggablePanel(defaultSize: 260, placement: .left, min: 180, max: 420, expandable: false) { list }
             GeometryReader { geometry in detail(height: geometry.size.height) }
         }
         .task(id: selected?["filename"].text) {
@@ -38,29 +38,44 @@ struct GitHubFilesView: View {
     }
     private func displayPatch(_ file: GitHubValue) -> String { file["patch"].string ?? fullPatch ?? "" }
 
+    /// The files by folder, each folder where its first file is.
+    private var folders: [(path: String, files: [GitHubValue])] {
+        var order: [String] = [], files: [String: [GitHubValue]] = [:]
+        for file in self.files {
+            let folder = (file["filename"].text as NSString).deletingLastPathComponent
+            if files[folder] == nil { order.append(folder) }
+            files[folder, default: []].append(file)
+        }
+        return order.map { ($0, files[$0] ?? []) }
+    }
+
     private var list: some View {
-        ScrollView {
-            LazyVStack(spacing: 2) {
-                ForEach(files, id: \.self) { file in
-                    let path = file["filename"].text as NSString, folder = path.deletingLastPathComponent
-                    ListRow(
-                        ListItem(
-                            label: path.lastPathComponent, description: folder.isEmpty ? nil : folder,
-                            avatar: AnyView(FileTypeIcon(filename: path.lastPathComponent, size: 18)), extra: changes(of: file),
-                            onClick: { _ in selectedPath = path as String }
-                        ),
-                        active: selected?["filename"] == file["filename"], compact: true
-                    )
-                    .tooltip(path as String)
+        ScrollArea(scrollFade: .vertical) {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(folders, id: \.path) { folder in
+                    Text(verbatim: folder.path.isEmpty ? "/" : folder.path)
+                        .font(.app(size: 12)).foregroundStyle(.textTertiary).lineLimit(1).truncationMode(.head)
+                        .padding(.horizontal, 8).padding(.top, 8).frame(height: 28)
+                        .tooltip(folder.path)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(folder.files, id: \.self, content: row)
                 }
                 if service.sections[.files]?.loading == true { GitHubSkeleton(rows: 5, sidebar: true) }
                 GitHubSectionError(service: service, section: .files)
-            }.padding(8)
+            }
+            .padding(.leading, 16).padding(.trailing, 8).padding(.bottom, 16)
         }
     }
 
-    private func changes(of file: GitHubValue) -> String {
-        [file["additions"].int.map { "+\($0)" }, file["deletions"].int.map { "−\($0)" }].compactMap(\.self).joined(separator: " ")
+    private func row(_ file: GitHubValue) -> some View {
+        let path = file["filename"].text, name = (path as NSString).lastPathComponent
+        return ListCustomRow(active: selected?["filename"] == file["filename"], onClick: { selectedPath = path }) { _ in
+            FileTypeIcon(filename: name, size: 16)
+            Text(verbatim: name).font(.app(size: 13)).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            GitHubChangeCount(item: file)
+        }
+        .tooltip(path)
     }
 
     @ViewBuilder private func detail(height: CGFloat) -> some View {
@@ -81,7 +96,7 @@ struct GitHubFilesView: View {
             }
             .githubOutline()
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .padding(16)
+            .padding(.leading, 16).padding(.trailing, 24).padding(.vertical, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else if service.sections[.files]?.loading == true {
             GitHubSkeleton(rows: 3)

@@ -9,15 +9,19 @@ plugin_signing_identity="${NORA_PLUGIN_SIGNING_IDENTITY:--}"
     exit 2
 }
 
-swift build --package-path "$plugin_root" --configuration "$plugin_configuration" --product PluginHost
-swift build --package-path "$plugin_root" --configuration "$plugin_configuration" --product PluginExtension
-plugin_binaries="$(swift build --package-path "$plugin_root" --configuration "$plugin_configuration" --show-bin-path)"
+plugin_build=(swift build --package-path "$plugin_root" --configuration "$plugin_configuration")
+# A release names both, such as "arm64 x86_64"; a build for this Mac names none.
+for plugin_arch in ${NORA_PLUGIN_ARCHS:-}; do
+    plugin_build+=(--arch "$plugin_arch")
+done
+"${plugin_build[@]}" --product PluginHost
+"${plugin_build[@]}" --product PluginExtension
+plugin_binaries="$("${plugin_build[@]}" --show-bin-path | tail -1)"
 plugin_staging="$(mktemp -d "$plugin_root/.build/github-app.XXXXXX")"
 trap 'rm -rf "$plugin_staging"' EXIT
 
 python3 - "$plugin_root" "$plugin_binaries" "$plugin_staging" <<'PY'
 import json
-import os
 import pathlib
 import plistlib
 import re
@@ -27,22 +31,17 @@ import sys
 root, binaries, staging = map(pathlib.Path, sys.argv[1:])
 manifest_path = root / 'nora-plugin.json'
 manifest = json.loads(manifest_path.read_text())
-client_id = os.environ.get('NORA_GITHUB_CLIENT_ID', 'Iv23liPZy7EARoSnYoYy').strip()
-if client_id and not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', client_id):
-    raise SystemExit('NORA_GITHUB_CLIENT_ID must be a public GitHub App Client ID.')
 app = staging / 'NoraGitHub.app'
 extension = app / 'Contents/Extensions/NativePlugin.appex'
 common = {
     'CFBundleDevelopmentRegion': 'en',
     'CFBundleInfoDictionaryVersion': '6.0',
-    'CFBundleShortVersionString': manifest['version'],
-    'CFBundleVersion': '1',
+    'CFBundleShortVersionString': re.split('[-+]', manifest['version'])[0],
+    'CFBundleVersion': re.split('[-+]', manifest['version'])[0],
     'CFBundleName': manifest['name'],
     'CFBundleDisplayName': manifest['name'],
     'LSMinimumSystemVersion': '15.0',
 }
-if client_id:
-    common['NoraGitHubClientID'] = client_id
 for bundle, product, identifier, attributes in (
     (app, 'PluginHost', manifest['id'], {
         'CFBundlePackageType': 'APPL',
@@ -70,6 +69,7 @@ for bundle, product, identifier, attributes in (
             shutil.copytree(resource, resources / resource.name)
 shutil.copy2(manifest_path, app / 'Contents/Resources/nora-plugin.json')
 shutil.copytree(root / 'assets', app / 'Contents/Resources/assets')
+shutil.copytree(root / 'skills', app / 'Contents/Resources/skills')
 # the README Nora's plugin page shows once the plugin is installed
 shutil.copy2(root / 'README.md', app / 'Contents/Resources/README.md')
 (staging / 'sandbox.entitlements').write_bytes(plistlib.dumps({
@@ -77,6 +77,12 @@ shutil.copy2(root / 'README.md', app / 'Contents/Resources/README.md')
     'com.apple.security.network.client': True,
 }))
 PY
+
+# Local symbols are close to half of a release's size.
+if [[ "$plugin_configuration" == release ]]; then
+    strip -x "$plugin_staging/NoraGitHub.app/Contents/MacOS/PluginHost" \
+        "$plugin_staging/NoraGitHub.app/Contents/Extensions/NativePlugin.appex/Contents/MacOS/PluginExtension"
+fi
 
 plugin_signing_options=(--force --sign "$plugin_signing_identity" --options runtime --entitlements "$plugin_staging/sandbox.entitlements")
 if [[ "$plugin_signing_identity" != - ]]; then

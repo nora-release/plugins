@@ -34,6 +34,9 @@ public struct GitHubCredentials: Codable, Sendable, Equatable, CustomStringConve
     public static func isValidToken(_ token: String) -> Bool {
         !token.isEmpty && token.utf8.count <= 4096 && token.utf8.allSatisfy { (33...126).contains($0) }
     }
+    /// Whether the account signed in through Nora in the browser, rather than with a token of the person's own.
+    /// Only such a sign-in is ever renewed.
+    public var isBrowserSignIn: Bool { refreshToken != nil || token.hasPrefix("gho_") }
     public var isValid: Bool {
         Self.isValidToken(token) && (refreshToken.map(Self.isValidToken) ?? true)
             && (expiresAt?.timeIntervalSinceReferenceDate.isFinite ?? true)
@@ -50,9 +53,10 @@ public protocol GitHubCredentialStore: Sendable {
 
 public struct GitHubHostCredentialStore: GitHubCredentialStore {
     private let request: GitHubHostRequest
+    private let key = "connection"
     public init(request: @escaping GitHubHostRequest) { self.request = request }
     public func load() async throws -> GitHubCredentials? {
-        let value = try await request("credentials.get", .object(["key": .string("connection")]))
+        let value = try await request("credentials.get", .object(["key": .string(key)]))
         guard !value.isNull else { return nil }
         guard let text = value.string, text.utf8.count <= 16_384,
               let saved = try? JSONDecoder().decode(GitHubCredentials.self, from: Data(text.utf8)), saved.isValid else {
@@ -63,7 +67,7 @@ public struct GitHubHostCredentialStore: GitHubCredentialStore {
     public func save(_ credentials: GitHubCredentials) async throws {
         guard credentials.isValid else { throw GitHubAPIError.invalidCredential }
         let text = String(decoding: try JSONEncoder().encode(credentials), as: UTF8.self)
-        _ = try await request("credentials.set", .object(["key": .string("connection"), "value": .string(text)]))
+        _ = try await request("credentials.set", .object(["key": .string(key), "value": .string(text)]))
     }
-    public func remove() async throws { _ = try await request("credentials.delete", .object(["key": .string("connection")])) }
+    public func remove() async throws { _ = try await request("credentials.delete", .object(["key": .string(key)])) }
 }

@@ -25,6 +25,16 @@ struct GitHubLoadingLayoutTests {
         }
     }
 
+    @Test func jobsTakeThePlaceOfTheirPlaceholderWithoutMovingThePage() {
+        let jobs = (1 ... 3).map { GitHubValue.object(["id": .number(Double($0)), "name": .string("Job \($0)"), "conclusion": .string("success")]) }
+        let room = CGSize(width: 640, height: 1000)
+        let loading = NSHostingController(rootView: GitHubJobList(jobs: nil)).sizeThatFits(in: room)
+        let loaded = NSHostingController(rootView: GitHubJobList(jobs: jobs)).sizeThatFits(in: room)
+        #expect(loading.height > 0 && abs(loading.height - loaded.height) < 0.5)
+        let empty = NSHostingController(rootView: GitHubJobList(jobs: [])).sizeThatFits(in: room)
+        #expect(empty.height < 1)
+    }
+
     @Test func loadingAndDiscussionKeepTheSameViewport() throws {
         for width in [CGFloat(640), 819, 820, 1100] {
             let loading = try discussionViewport(width: width, loading: true)

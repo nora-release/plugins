@@ -1,10 +1,8 @@
 import Foundation
 
 public struct GitHubSession: Sendable {
-    public static var clientID: String {
-        let bundled = Bundle.main.object(forInfoDictionaryKey: "NoraGitHubClientID") as? String
-        return bundled?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Iv23liPZy7EARoSnYoYy"
-    }
+    /// Nora's OAuth app, which is public, not a secret.
+    public static let clientID = "Ov23lin2fEOtvV6aoRgd"
     private let store: any GitHubCredentialStore
     private let transport: any GitHubHTTPTransport
     private let coordinator: GitHubCredentialCoordinator
@@ -52,7 +50,11 @@ public actor GitHubCredentialCoordinator {
             return result
         }
         let id = UUID()
-        let task = Task { try await GitHubDeviceLogin(clientID: GitHubSession.clientID, transport: transport).refresh(credentials) }
+        let task = Task {
+            do { return try await GitHubDeviceLogin(clientID: GitHubSession.clientID, transport: transport).refresh(credentials) }
+            // Revoked, too old, or given to another client than this one.
+            catch GitHubAuthenticationError.refreshExpired, GitHubAuthenticationError.requestRejected { throw GitHubAPIError.unauthenticated }
+        }
         refresh = (id, task)
         defer { if refresh?.0 == id { refresh = nil } }
         let refreshed = try await task.value
@@ -68,8 +70,4 @@ public actor GitHubCredentialCoordinator {
         guard epoch == current else { throw CancellationError() }
         return refreshed
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

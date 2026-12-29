@@ -1,5 +1,8 @@
 import GitHubCore
+import Hugeicons
+import NoraUI
 import SwiftUI
+import ThemeKit
 
 enum GitHubDetailTab: String, CaseIterable {
     case discussion, commits, checks, files
@@ -11,7 +14,14 @@ enum GitHubDetailTab: String, CaseIterable {
         case .files: GHL("Files changed")
         }
     }
-    var icon: GitHubIconKind { switch self { case .discussion: .discussion; case .commits: .commit; case .checks: .checks; case .files: .files } }
+    var icon: Hugeicon {
+        switch self {
+        case .discussion: GitHubIcons.discussion
+        case .commits: GitHubIcons.commit
+        case .checks: GitHubIcons.checks
+        case .files: GitHubIcons.files
+        }
+    }
 }
 
 struct GitHubItemDetailView: View {
@@ -24,7 +34,7 @@ struct GitHubItemDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GitHubItemHeader(service: service, item: item).padding(.horizontal, 24).padding(.top, 18)
+            GitHubItemHeader(item: item).padding(.horizontal, 24).padding(.top, 4)
             tabs.padding(.top, 14).padding(.horizontal, 24)
             Group {
                 if service.isLoadingDetail {
@@ -34,10 +44,7 @@ struct GitHubItemDetailView: View {
                         GitHubItemAside(item: item, reviews: [])
                     }
                 } else if let error = service.detailError {
-                    VStack(spacing: 12) {
-                        Text(error).foregroundStyle(.secondary).textSelection(.enabled)
-                        Button(GHL("Retry")) { Task { await service.selectItem(item) } }
-                    }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    GitHubFailure(message: error) { Task { await service.selectItem(item) } }.padding(24)
                 } else {
                     switch tab {
                     case .discussion: discussion
@@ -71,29 +78,18 @@ struct GitHubItemDetailView: View {
         [GitHubSection.comments, .reviews, .reviewComments, .timeline, .commits].map { service.sections[$0]?.items ?? [] }
     }
     private var tabs: some View {
-        HStack(spacing: 0) {
-            ForEach(item.isPullRequest ? GitHubDetailTab.allCases : [.discussion], id: \.self) { value in
-                Button { tab = value } label: {
-                    HStack(spacing: 6) {
-                        GitHubIcon(kind: value.icon, size: 15)
-                        Text(value.title).fontWeight(tab == value ? .semibold : .medium)
-                        Text(String(count(value))).font(.system(size: 10)).monospacedDigit()
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(.quaternary.opacity(0.55), in: Capsule())
-                    }
-                    .font(.system(size: 12))
-                    .padding(.horizontal, 12).frame(height: 36)
-                    .background(tab == value ? Color.primary.opacity(0.025) : .clear)
-                    .overlay(alignment: .bottom) { if tab == value { Rectangle().fill(Color.primary.opacity(0.65)).frame(height: 1) } }
-                }
-                .buttonStyle(.plain).foregroundStyle(tab == value ? .primary : .secondary)
-                .accessibilityAddTraits(tab == value ? .isSelected : [])
-                .accessibilityIdentifier("github.tab.\(value.rawValue)")
-            }
+        HStack(spacing: 8) {
+            Tabs(
+                items: (item.isPullRequest ? GitHubDetailTab.allCases : [.discussion]).map { value in
+                    TabsItem(key: value, label: "\(value.title) \(count(value))", icon: value.icon)
+                },
+                activeKey: $tab, size: .small, variant: .square
+            )
             Spacer(minLength: 8)
             if item.isPullRequest { GitHubChangeCount(item: item) }
         }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1) }
+        .background(alignment: .bottom) { Divider() }
+        .accessibilityIdentifier("github.tabs")
     }
     private func count(_ tab: GitHubDetailTab) -> Int {
         switch tab {
@@ -132,38 +128,31 @@ struct GitHubItemDetailView: View {
         }
         ForEach(names, id: \.self) { name in
             if let error = service.sections[name]?.error {
-                HStack {
-                    Text(error).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    Spacer()
-                    Button(GHL("Retry")) { Task { await service.loadSection(name) } }
-                }.padding(.leading, 40)
+                GitHubFailure(message: error) { Task { await service.loadSection(name) } }.padding(.leading, 40)
             }
         }
     }
     private func commitGroup(_ group: GitHubConversationGroup) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                if !expandedGroups.insert(group.id).inserted { expandedGroups.remove(group.id) }
-            } label: {
-                HStack(spacing: 12) {
-                    GitHubIcon(kind: .commit, size: 14).foregroundStyle(.secondary)
-                    Text(group.containsForcePush ? GHL("\(group.entries.count) commit updates") : GHL("\(group.entries.count) commits"))
-                    Spacer()
-                    GitHubDate(date: group.entries.last?.date, relative: true)
-                    Image(systemName: expandedGroups.contains(group.id) ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9)).foregroundStyle(.tertiary)
+        Accordion(
+            items: [AccordionItemType(key: group.id) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(group.entries) { entry in GitHubEventRow(entry: entry) }
                 }
-                .font(.system(size: 12, weight: .medium)).padding(.horizontal, 12).frame(height: 36)
-                .background(Color.primary.opacity(0.015), in: RoundedRectangle(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.08)) }
-                .contentShape(RoundedRectangle(cornerRadius: 6))
-            }
-            .buttonStyle(.plain).accessibilityIdentifier("github.commits.group.\(group.id)")
-            if expandedGroups.contains(group.id) {
-                ForEach(group.entries) { entry in GitHubEventRow(entry: entry) }
-            }
-        }
+            } title: {
+                HStack(spacing: 8) {
+                    Icon(GitHubIcons.commit, size: 14, color: .textSecondary)
+                    Text(group.containsForcePush ? GHL("\(group.entries.count) commit updates") : GHL("\(group.entries.count) commits"))
+                    GitHubDate(date: group.entries.last?.date, relative: true)
+                }
+                .font(.app(size: 12, weight: .medium))
+            }],
+            value: Binding(get: { expandedGroups.contains(group.id) ? [group.id] : [] }, set: { open in
+                if open.isEmpty { expandedGroups.remove(group.id) } else { expandedGroups.insert(group.id) }
+            }),
+            variant: .outlined, indicatorPlacement: .end
+        )
         .padding(.leading, 40)
+        .accessibilityIdentifier("github.commits.group.\(group.id)")
     }
     @ViewBuilder private func conversationEntry(_ entry: GitHubConversationEntry) -> some View {
         switch entry.kind {
@@ -174,18 +163,17 @@ struct GitHubItemDetailView: View {
         }
     }
     private var commitList: some View {
-        ScrollView {
+        ScrollArea {
             LazyVStack(spacing: 0) {
-                if service.sections[.commits]?.loading == true && service.sections[.commits]?.items.isEmpty != false { GitHubSkeleton(rows: 5) }
+                if service.sections[.commits]?.loading == true && service.sections[.commits]?.items.isEmpty != false {
+                    GitHubSkeletonRows(rows: 5, icon: 25, height: 54, spacing: 10).padding(.horizontal, 14)
+                }
                 ForEach(service.sections[.commits]?.items ?? [], id: \.id) { value in
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(spacing: 10) {
                         GitHubAvatar(person: value.person, size: 25)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(value.commitTitle).font(.system(size: 13, weight: .medium)).textSelection(.enabled)
-                            Text(value.person.login).font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(value.commitTitle).font(.app(size: 13, weight: .medium)).textSelection(.enabled)
                         Spacer(minLength: 12)
-                        Text(value.shortSHA).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                        Text(value.shortSHA).font(.app(size: 11, design: .monospaced)).foregroundStyle(.textSecondary)
                         GitHubDate(date: value.eventDate)
                     }.padding(14)
                     Divider()
@@ -196,9 +184,8 @@ struct GitHubItemDetailView: View {
     }
 }
 
-/// What is open: the title, number, state, and who proposes what, above the tabs.
+/// What is open: the title, state, and who proposes what, above the tabs.
 private struct GitHubItemHeader: View {
-    @Bindable var service: GitHubService
     let item: GitHubValue
 
     private var summary: String {
@@ -206,7 +193,7 @@ private struct GitHubItemHeader: View {
         let base = item["base"]["ref"].text
         let head = item["head"]["ref"].text
         if item.isPullRequest, !base.isEmpty, !head.isEmpty {
-            if item.statusIcon == .merged { return GHL("\(login) merged into \(base) from \(head)") }
+            if item.status == .merged { return GHL("\(login) merged into \(base) from \(head)") }
             return GHL("\(login) wants to merge into \(base) from \(head)")
         }
         guard let date = item["created_at"].date else { return login }
@@ -215,24 +202,14 @@ private struct GitHubItemHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                (Text(item.title).foregroundStyle(.primary) + Text(verbatim: "  #\(item["number"].int ?? 0)").foregroundStyle(.secondary))
-                    .font(.system(size: 18, weight: .semibold))
-                    .lineLimit(2).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let url = URL(string: item["html_url"].text), url.scheme == "https" {
-                    Button { Task { try? await service.openURL(url) } } label: {
-                        Image(systemName: "arrow.up.right.square").font(.system(size: 14))
-                    }
-                    .buttonStyle(.borderless).foregroundStyle(.secondary)
-                    .help(GHL("Open on GitHub")).accessibilityLabel(GHL("Open on GitHub"))
-                    .accessibilityIdentifier("github.details.openOnGitHub")
-                }
-            }
+            Text(item.title)
+                .font(.app(size: 18, weight: .semibold))
+                .lineLimit(2).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 GitHubStatePill(item: item)
                 GitHubAvatar(person: item.person, size: 18)
-                Text(summary).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(summary).font(.app(size: 12)).foregroundStyle(.textSecondary)
                     .lineLimit(1).truncationMode(.middle)
             }
         }
@@ -248,7 +225,7 @@ private struct GitHubDetailColumns<Content: View, Aside: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
+            ScrollArea {
                 HStack(alignment: .top, spacing: 24) {
                     content.frame(maxWidth: .infinity, alignment: .leading)
                     if geometry.size.width >= 820 { aside.frame(width: 210) }
@@ -265,11 +242,7 @@ struct GitHubSectionError: View {
     let section: GitHubSection
     var body: some View {
         if let error = service.sections[section]?.error {
-            HStack {
-                Text(error).foregroundStyle(.secondary).textSelection(.enabled)
-                Spacer()
-                Button(GHL("Retry")) { Task { await service.loadAll(section) } }
-            }.font(.caption).padding(12)
+            GitHubFailure(message: error) { Task { await service.loadAll(section) } }.padding(.top, 12)
         }
     }
 }
@@ -290,15 +263,17 @@ private struct GitHubItemAside: View {
                 ForEach(reviewers) { reviewer in
                     HStack(spacing: 7) {
                         GitHubAvatar(person: reviewer.person, size: 18)
-                        Text(reviewer.person.login).font(.system(size: 12))
+                        Text(reviewer.person.login).font(.app(size: 12)).lineLimit(1)
                         Spacer(minLength: 3)
-                        Image(systemName: reviewer.state == "APPROVED" ? "checkmark.circle" : reviewer.state == "CHANGES_REQUESTED" ? "exclamationmark.bubble" : "circle")
-                            .font(.system(size: 11)).foregroundStyle(reviewer.state == "APPROVED" ? .green : reviewer.state == "CHANGES_REQUESTED" ? .orange : .secondary)
-                            .help(reviewer.state)
+                        let mark = mark(of: reviewer)
+                        Icon(mark.icon, size: 14, color: mark.color).tooltip(mark.title)
                     }
                 }
                 ForEach(item["requested_teams"].array, id: \.id) { team in
-                    Label(team["name"].string ?? team["slug"].text, systemImage: "person.2").font(.system(size: 12))
+                    HStack(spacing: 7) {
+                        Icon(.userMultiple, size: 14, color: .textSecondary).frame(width: 18)
+                        Text(team["name"].string ?? team["slug"].text).font(.app(size: 12))
+                    }
                 }
             }
             Divider()
@@ -307,32 +282,43 @@ private struct GitHubItemAside: View {
             VStack(alignment: .leading, spacing: 8) {
                 caption(GHL("Labels"))
                 if item["labels"].array.isEmpty { empty(GHL("No labels")) }
-                ForEach(item["labels"].array, id: \.self) { label in
-                    Text(label["name"].string ?? label.text).font(.system(size: 11, weight: .medium)).padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(labelColor(label).opacity(0.14), in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(labelColor(label))
+                Flexbox(horizontal: true, gap: 5, wrap: .wrap) {
+                    ForEach(item["labels"].array, id: \.self) { label in
+                        Tag(label["name"].string ?? label.text, color: color(of: label), variant: .solid, size: .small, shape: .round)
+                    }
                 }
             }
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 caption(GHL("Milestone"))
                 if item["milestone"]["title"].text.isEmpty { empty(GHL("No milestone")) }
-                else { Text(item["milestone"]["title"].text).font(.system(size: 12)) }
+                else { Text(item["milestone"]["title"].text).font(.app(size: 12)) }
             }
         }
     }
-    private func caption(_ title: String) -> some View { Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary) }
-    private func empty(_ title: String) -> some View { Text(title).font(.system(size: 11)).foregroundStyle(.tertiary) }
+    private func caption(_ title: String) -> some View { Text(title).font(.app(size: 11, weight: .medium)).foregroundStyle(.textSecondary) }
+    private func empty(_ title: String) -> some View { Text(title).font(.app(size: 11)).foregroundStyle(.textTertiary) }
     private func people(_ title: String, values: [GitHubValue], empty placeholder: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             caption(title)
             if values.isEmpty { empty(placeholder) }
             ForEach(values, id: \.id) { person in
-                HStack(spacing: 7) { GitHubAvatar(person: person, size: 18); Text(person.login).font(.system(size: 12)) }
+                HStack(spacing: 7) { GitHubAvatar(person: person, size: 18); Text(person.login).font(.app(size: 12)).lineLimit(1) }
             }
         }
     }
-    private func labelColor(_ value: GitHubValue) -> Color {
-        guard let number = UInt32(value["color"].text, radix: 16) else { return .secondary }
-        return Color(red: Double((number >> 16) & 255) / 255, green: Double((number >> 8) & 255) / 255, blue: Double(number & 255) / 255)
+    private func mark(of reviewer: GitHubReviewer) -> (icon: Hugeicon, color: Color, title: String) {
+        switch reviewer.state {
+        case "APPROVED": (.checkmarkCircle02, .hueGreen, GHL("Approved"))
+        case "CHANGES_REQUESTED": (.alertCircle, .hueOrange, GHL("Changes requested"))
+        case "DISMISSED": (.minusSignCircle, .textSecondary, GHL("Dismissed"))
+        case "COMMENTED": (GitHubIcons.discussion, .textSecondary, GHL("Reviewed"))
+        default: (.clock01, .textTertiary, GHL("Pending review"))
+        }
+    }
+    /// A label's colour is the repository's own.
+    private func color(of label: GitHubValue) -> TagColor? {
+        guard let number = UInt32(label["color"].text, radix: 16) else { return nil }
+        return .custom(Color(red: Double((number >> 16) & 255) / 255, green: Double((number >> 8) & 255) / 255, blue: Double(number & 255) / 255))
     }
 }

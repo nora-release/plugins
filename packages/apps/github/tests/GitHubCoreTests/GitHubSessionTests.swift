@@ -22,6 +22,14 @@ struct GitHubSessionTests {
         #expect(try await store.load()?.token == "new-token")
         #expect(await store.saves == 1)
     }
+    @Test("A sign-in GitHub no longer renews counts as signed out", arguments: ["bad_refresh_token", "incorrect_client_credentials"])
+    func refusedRefresh(error: String) async throws {
+        let store = SessionCredentialStore(), transport = SessionRefreshTransport(answer: #"{"error":"\#(error)"}"#)
+        await transport.release()
+        let session = GitHubSession(store: store, transport: transport)
+        await #expect(throws: GitHubAPIError.unauthenticated) { _ = try await session.activeCredentials() }
+        #expect(await store.saves == 0)
+    }
     @Test("Disconnecting a scene prevents an old refresh from restoring credentials")
     func disconnectDuringRefresh() async throws {
         let store = SessionCredentialStore()
@@ -62,6 +70,8 @@ private actor SessionRefreshTransport: GitHubHTTPTransport {
     private var started: CheckedContinuation<Void, Never>?
     private var response: CheckedContinuation<Void, Never>?
     private var released = false
+    private let answer: String
+    init(answer: String = #"{"access_token":"new-token","token_type":"bearer","expires_in":3600,"refresh_token":"new-refresh","refresh_token_expires_in":7200}"#) { self.answer = answer }
     func waitUntilStarted() async {
         if requests > 0 { return }
         await withCheckedContinuation { started = $0 }
@@ -70,7 +80,6 @@ private actor SessionRefreshTransport: GitHubHTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         requests += 1; started?.resume(); started = nil
         if !released { await withCheckedContinuation { response = $0 } }
-        let data = Data(#"{"access_token":"new-token","token_type":"bearer","expires_in":3600,"refresh_token":"new-refresh","refresh_token_expires_in":7200}"#.utf8)
-        return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: [:])!)
+        return (Data(answer.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: [:])!)
     }
 }

@@ -44,10 +44,6 @@ jobs:
           sudo xcode-select -s "$selected/Contents/Developer"
           xcodebuild -version
           swift --version
-      - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
       - name: Require a reviewed commit and an unused release tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,14 +59,21 @@ jobs:
       - name: Resolve and test native Swift plugin
         run: make install test
       - name: Build universal application without signing credentials
-        # The build tool checks v + the manifest version; the release itself keeps the github- prefix.
-        # Resource bundles are read from where this Swift puts a universal build, which moved in Xcode 27.
         shell: bash
         run: |
           set -euo pipefail
-          products="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path | tail -1)"
-          sed "s#\.build/apple/Products/Release#${products#"$PWD/"}#g" plugin-release.json > plugin-release.ci.json
-          python3 .build/checkouts/plugin-kit/scripts/build-distribution.py --config plugin-release.ci.json --output dist --tag "v${GITHUB_REF_NAME#github-v}"
+          read -r id version < <(python3 -c 'import json; m = json.load(open("nora-plugin.json")); print(m["id"], m["version"])')
+          if [[ "$GITHUB_REF_NAME" != "github-v$version" ]]; then
+            printf 'The tag must be github-v and the version in nora-plugin.json, %s.\n' "$version" >&2
+            exit 1
+          fi
+          NORA_PLUGIN_CONFIGURATION=release NORA_PLUGIN_ARCHS="arm64 x86_64" bash script/build-app.sh
+          mkdir -p dist
+          ditto .build/NoraGitHub.app "dist/$id.app"
+          for binary in MacOS/PluginHost Extensions/NativePlugin.appex/Contents/MacOS/PluginExtension; do
+            archs=" $(lipo -archs "dist/$id.app/Contents/$binary") "
+            [[ "$archs" == *" arm64 "* && "$archs" == *" x86_64 "* ]]
+          done
       # Nora trusts releases listed in this reviewed catalog by checksum, so they are ad-hoc
       # signed with App Sandbox instead of Developer ID signed and notarized.
       - name: Ad-hoc sign with App Sandbox

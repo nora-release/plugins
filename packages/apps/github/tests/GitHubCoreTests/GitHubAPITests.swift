@@ -2,47 +2,8 @@ import Foundation
 import Testing
 @testable import GitHubCore
 
-@Suite("GitHub native data and feed")
+@Suite("GitHub native data")
 struct GitHubAPITests {
-    @Test("Search includes only actionable items and explicit managed repositories")
-    func relatedFeedScope() async throws {
-        let transport = APITransport(response: .object([
-            "total_count": .number(2), "incomplete_results": .bool(false),
-            "items": .array([Self.item(number: 1), Self.item(number: 2).setting("state", .string("closed"))]),
-        ]))
-        let result = try await GitHubAPI(token: "test", transport: transport).relatedItems(login: "elonehoo", kind: .pullRequests, managedRepositories: ["nora-release/nora"], page: 1)
-        #expect(result.items.count == 1)
-        #expect(result.items[0]["repository"]["full_name"].text == "nora-release/nora")
-        let request = try #require(await transport.requests.first)
-        let query = try #require(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems)
-        let search = try #require(query.first { $0.name == "q" }?.value)
-        #expect(search.contains("state:open archived:false"))
-        #expect(search.contains("involves:elonehoo OR review-involves:elonehoo OR user:elonehoo OR repo:nora-release/nora"))
-        #expect(query.first { $0.name == "advanced_search" }?.value == "true")
-    }
-    @Test("Managed repository scope requires admin or maintain, excluding archived repositories")
-    func managedRepositoryScope() {
-        let base: GitHubValue = .object(["full_name": .string("org/repo")])
-        #expect(GitHubService.isManagedRepository(base.setting("permissions", .object(["admin": .bool(true)])), login: "me"))
-        #expect(GitHubService.isManagedRepository(base.setting("permissions", .object(["maintain": .bool(true)])), login: "me"))
-        #expect(!GitHubService.isManagedRepository(base.setting("permissions", .object(["push": .bool(true)])), login: "me"))
-        #expect(!GitHubService.isManagedRepository(base.setting("permissions", .object(["admin": .bool(true)])).setting("archived", .bool(true)), login: "me"))
-    }
-    @Test("Specific unowned repository still requires personal involvement")
-    func personalRepositoryScope() async throws {
-        let transport = APITransport(response: .object(["total_count": .number(0), "incomplete_results": .bool(false), "items": .array([])]))
-        _ = try await GitHubAPI(token: "test", transport: transport).relatedItems(login: "me", kind: .pullRequests, repository: "vitest-dev/vitest")
-        let request = try #require(await transport.requests.first)
-        #expect(request.url?.absoluteString.contains("review-involves") == true)
-        #expect(request.url?.absoluteString.contains("repo:vitest-dev/vitest") == true)
-    }
-    @Test("Incomplete searches fail instead of presenting a partial list")
-    func incompleteSearch() async {
-        let transport = APITransport(response: .object(["total_count": .number(0), "incomplete_results": .bool(true), "items": .array([])]))
-        await #expect(throws: GitHubAPIError.invalidResponse) {
-            _ = try await GitHubAPI(token: "test", transport: transport).relatedItems(login: "me", kind: .issues)
-        }
-    }
     @Test("Repository input cannot change the API origin or escape a repository path", arguments: ["../repo", "owner/repo?x", "https://other.test/repo", "owner/../repo", "-owner/repo", "owner/repo/name"])
     func invalidRepository(_ repository: String) async {
         #expect(!GitHubAPI.isValidRepository(repository))
@@ -79,10 +40,6 @@ struct GitHubAPITests {
         #expect(GitHubService.boundedUTF8(value, maximumBytes: 2).isEmpty)
         #expect(GitHubService.boundedUTF8("GitHub", maximumBytes: 256) == "GitHub")
     }
-    static func item(number: Int = 1) -> GitHubValue {
-        .object(["id": .number(Double(number)), "number": .number(Double(number)), "title": .string("Change"), "state": .string("open"),
-                 "repository_url": .string("https://api.github.com/repos/nora-release/nora"), "pull_request": .object([:])])
-    }
 }
 
 actor APITransport: GitHubHTTPTransport {
@@ -117,7 +74,6 @@ actor CoreHostFixture {
         var headers: [String: GitHubValue] = [:]
         switch url.path {
         case "/user": data = .object(["login": .string("me")])
-        case "/search/issues": data = .object(["total_count": .number(0), "incomplete_results": .bool(false), "items": .array([])])
         case "/repos/org/repo": data = .object(["full_name": .string("org/repo"), "permissions": .object(["push": .bool(true)]), "allow_merge_commit": .bool(true), "allow_squash_merge": .bool(true), "allow_rebase_merge": .bool(false)])
         case "/repos/org/repo/pulls/1":
             data = .object(["id": .number(1), "number": .number(1), "title": .string("Change"), "state": .string("open"), "mergeable": .bool(true), "mergeable_state": .string("clean"), "head": .object(["sha": .string(changedHead ? String(repeating: "b", count: 40) : sha)]), "base": .object(["ref": .string("main"), "repo": .object(["full_name": .string("org/repo")])])])

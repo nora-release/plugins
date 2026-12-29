@@ -41,7 +41,7 @@ public enum GitHubValue: Codable, Hashable, Sendable {
     public var date: Date? { string.flatMap(Self.date(from:)) }
 
     /// A GitHub timestamp, with or without fractional seconds. Parsed with a format style rather than a
-    /// new ISO8601DateFormatter each time: making one loads locale data, and the board sorts on dates.
+    /// new ISO8601DateFormatter each time: making one loads locale data, and lists sort on dates.
     public static func date(from text: String) -> Date? {
         if let date = try? Date.ISO8601FormatStyle().parse(text) { return date }
         return try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text)
@@ -70,8 +70,7 @@ public struct GitHubSectionState: Sendable {
 public struct GitHubPage: Codable, Sendable {
     public var items: [GitHubValue]
     public var nextPage: Int?
-    public var isTruncated: Bool
-    public init(items: [GitHubValue], nextPage: Int? = nil, isTruncated: Bool = false) { self.items = items; self.nextPage = nextPage; self.isTruncated = isTruncated }
+    public init(items: [GitHubValue], nextPage: Int? = nil) { self.items = items; self.nextPage = nextPage }
 }
 public enum GitHubItemState: String, Codable, Sendable, CaseIterable { case open, closed, all }
 public enum GitHubMergeMethod: String, CaseIterable, Sendable, Identifiable {

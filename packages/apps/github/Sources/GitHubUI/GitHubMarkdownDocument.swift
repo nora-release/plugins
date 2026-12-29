@@ -1,5 +1,4 @@
 import Foundation
-import MarkdownParser
 import SwiftSoup
 
 enum GitHubMarkdownAlignment: Equatable, Hashable {
@@ -12,89 +11,70 @@ struct GitHubMarkdownTable: Hashable {
     let alignments: [GitHubMarkdownAlignment]
 }
 
-struct GitHubMarkdownTaskItem: Equatable {
-    let isCompleted: Bool
-    let children: [GitHubMarkdownBlock]
+struct GitHubMarkdownItem: Equatable {
+    /// Whether a task is done; nil for an item that is none.
+    var isDone: Bool?
+    var children: [GitHubMarkdownBlock]
+}
+
+struct GitHubMarkdownPicture: Equatable {
+    var source: String
+    var alt: String
+    /// How large the body asks for it to be, as HTML says it.
+    var width: String?
+    var height: String?
+    /// The page the link around it leads to.
+    var link: String?
 }
 
 indirect enum GitHubMarkdownBlock: Equatable {
     case paragraph(String)
     case heading(level: Int, text: String)
     case code(language: String?, text: String)
-    case image(source: String, alt: String)
+    case picture(GitHubMarkdownPicture)
     case quote([Self])
     case callout(kind: String, children: [Self])
-    case list(orderedStart: Int?, items: [[Self]])
-    case taskList(items: [GitHubMarkdownTaskItem])
+    case list(start: Int?, items: [GitHubMarkdownItem])
     case table(GitHubMarkdownTable)
     case disclosure(title: String, children: [Self], isExpanded: Bool)
+    case footnote(label: String, children: [Self])
     case rule
 }
 
+/// A GitHub body as blocks. The text in them is Markdown of one form, whatever mix of Markdown and HTML it
+/// was written in: only what is meant as a mark is one.
 enum GitHubMarkdownDocument {
     static func parse(_ source: String) -> [GitHubMarkdownBlock] {
-        Parser().parse(source)
-    }
-
-    static func inline(_ source: String) -> AttributedString {
         let parser = Parser()
-        let nodes = MarkdownParser().parse(source).document
-        let markdown = nodes.map { node -> String in
-            switch node {
-            case let .paragraph(content), let .heading(_, content): parser.inline(content)
-            default: source
-            }
-        }.joined(separator: "\n")
-        var text = AttributedString()
-        for (index, node) in MarkdownParser().parse(markdown).document.enumerated() {
-            if index > 0 {
-                text.append(AttributedString("\n"))
-            }
-            switch node {
-            case let .paragraph(content), let .heading(_, content): text.append(attributed(content))
-            default: text.append(AttributedString(markdown))
-            }
-        }
-        return text
+        return parser.restoringFormulas(parser.parse(parser.protectingFormulas(source.replacingOccurrences(of: "\r\n", with: "\n"))))
     }
 
-    private static func attributed(_ nodes: [MarkdownInlineNode], intent: InlinePresentationIntent = []) -> AttributedString {
-        var output = AttributedString()
-        for node in nodes {
-            let fragment: AttributedString
-            switch node {
-            case let .text(value), let .math(value, _):
-                var text = AttributedString(value)
-                if !intent.isEmpty {
-                    text.inlinePresentationIntent = intent
-                }
-                fragment = text
-            case .softBreak, .lineBreak: fragment = AttributedString("\n")
-            case let .code(value):
-                var text = AttributedString(value)
-                text.inlinePresentationIntent = intent.union(.code)
-                fragment = text
-            case let .emphasis(children): fragment = attributed(children, intent: intent.union(.emphasized))
-            case let .strong(children): fragment = attributed(children, intent: intent.union(.stronglyEmphasized))
-            case let .strikethrough(children): fragment = attributed(children, intent: intent.union(.strikethrough))
-            case let .link(destination, children):
-                var label = attributed(children, intent: intent)
-                if let url = URL(string: destination), ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") { label.link = url }
-                fragment = label
-            case let .image(_, children): fragment = attributed(children, intent: intent)
-            case .html: fragment = AttributedString()
-            }
-            output.append(fragment)
+    /// Plain text that leads to an address, as a paragraph.
+    static func link(_ label: String, to destination: String) -> GitHubMarkdownBlock {
+        let parser = Parser()
+        return .paragraph(parser.link(parser.escape(label), to: destination))
+    }
+
+    /// The text of a title, which stands outside the Markdown Nora.ui draws.
+    static func title(_ source: String) -> AttributedString {
+        guard let text = try? AttributedString(markdown: source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
+            return AttributedString(source)
         }
+        var output = AttributedString()
+        for run in text.runs where run.inlinePresentationIntent?.contains(.inlineHTML) != true { output += text[run.range] }
         return output
     }
 
     private final class Parser {
-        private let markdown = MarkdownParser()
         private let maxDepth = 24
         private var literalHTMLCode: [String: [GitHubMarkdownBlock]] = [:]
         private var literalHTMLInlineCode: [String: String] = [:]
+        private var formulas: [String] = []
+        private let formulaMark = "NORAMATH\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))N"
         private let inlineMarkerExpression = try? NSRegularExpression(pattern: #"NORAINLINE[A-F0-9]{32}N[0-9]+END"#)
+        /// Tags kept as they are, which Nora.ui draws.
+        private let styleTags = ["b": "b", "strong": "b", "i": "i", "em": "i", "s": "del", "del": "del", "strike": "del",
+                                 "sub": "sub", "sup": "sup", "ins": "ins", "u": "u", "mark": "mark", "kbd": "kbd"]
         private let ignoredTags: Set<String> = ["script", "style", "iframe", "object", "embed", "noscript", "template"]
         private let containerTags: Set<String> = ["div", "section", "article", "main", "header", "footer", "aside", "p", "figure", "figcaption", "dl", "dt", "dd"]
 
@@ -102,69 +82,59 @@ enum GitHubMarkdownDocument {
             guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
             guard depth < maxDepth else { return [.paragraph(escape(source))] }
             let prepared = prepareHTML(source, depth: depth)
-            return markdown.parse(prepared.source).document.flatMap { convert($0, replacements: prepared.blocks, depth: depth) }
+            return GitHubMarkdownSyntax.parse(prepared.source).flatMap { convert($0, replacements: prepared.blocks, depth: depth) }
         }
 
-        private func convert(_ node: MarkdownBlockNode, replacements: [String: [GitHubMarkdownBlock]], depth: Int) -> [GitHubMarkdownBlock] {
+        private func convert(_ node: GitHubMarkdownSyntax.Block, replacements: [String: [GitHubMarkdownBlock]], depth: Int) -> [GitHubMarkdownBlock] {
             guard depth < maxDepth else { return [.paragraph(flatten(node))] }
+            func inside(_ children: [GitHubMarkdownSyntax.Block]) -> [GitHubMarkdownBlock] {
+                children.flatMap { convert($0, replacements: replacements, depth: depth + 1) }
+            }
             switch node {
             case let .paragraph(content):
-                let text = inline(content)
-                let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if let replacement = replacements[key] ?? literalHTMLCode[key] {
-                    return replacement
-                }
-                return paragraph(content)
+                let key = inline(content).trimmingCharacters(in: .whitespacesAndNewlines)
+                return replacements[key] ?? literalHTMLCode[key] ?? paragraph(content)
             case let .heading(level, content): return [.heading(level: level, text: inline(content))]
-            case let .codeBlock(language, content):
+            case let .code(language, content):
                 return [.code(language: language, text: content.hasSuffix("\n") ? String(content.dropLast()) : content)]
-            case let .blockquote(children):
-                var blocks = children.flatMap { convert($0, replacements: replacements, depth: depth + 1) }
-                if case let .paragraph(text)? = blocks.first, let callout = callout(text) {
-                    if callout.text.isEmpty {
-                        blocks.removeFirst()
-                    } else {
-                        blocks[0] = .paragraph(callout.text)
-                    }
-                    return [.callout(kind: callout.kind, children: blocks)]
-                }
-                return [.quote(blocks)]
-            case let .bulletedList(_, items):
-                return [.list(orderedStart: nil, items: items.map { $0.children.flatMap { convert($0, replacements: replacements, depth: depth + 1) } })]
-            case let .numberedList(_, start, items):
-                return [.list(orderedStart: start, items: items.map { $0.children.flatMap { convert($0, replacements: replacements, depth: depth + 1) } })]
-            case let .taskList(_, items):
-                return [.taskList(items: items.map { item in
-                    GitHubMarkdownTaskItem(isCompleted: item.isCompleted, children: item.children.flatMap { convert($0, replacements: replacements, depth: depth + 1) })
-                })]
+            case let .html(content): return htmlBlocks(content, depth: depth + 1)
+            case let .quote(children):
+                var blocks = inside(children)
+                guard case let .paragraph(text)? = blocks.first, let callout = callout(text) else { return [.quote(blocks)] }
+                if callout.text.isEmpty { blocks.removeFirst() } else { blocks[0] = .paragraph(callout.text) }
+                return [.callout(kind: callout.kind, children: blocks)]
+            case let .list(start, items):
+                return [.list(start: start, items: items.map { .init(isDone: $0.isDone, children: inside($0.children)) })]
             case let .table(alignments, rows):
-                let cells = rows.map { $0.cells.map { inline($0.content) } }
+                let cells = rows.map { $0.map(inline) }
                 guard let headers = cells.first else { return [] }
-                return [.table(.init(headers: headers, rows: Array(cells.dropFirst()), alignments: alignments.map {
-                    switch $0 { case .center: .center; case .right: .right; default: .left }
-                }))]
-            case .thematicBreak: return [.rule]
+                return [.table(.init(headers: headers, rows: Array(cells.dropFirst()), alignments: alignments))]
+            case let .footnote(label, children): return [.footnote(label: label, children: inside(children))]
+            case .rule: return [.rule]
             }
         }
 
-        private func paragraph(_ nodes: [MarkdownInlineNode]) -> [GitHubMarkdownBlock] {
+        /// `link` is where the link around all of them leads.
+        private func paragraph(_ nodes: [GitHubMarkdownSyntax.Inline], link: String? = nil) -> [GitHubMarkdownBlock] {
             var output: [GitHubMarkdownBlock] = []
-            var prose: [MarkdownInlineNode] = []
+            var prose: [GitHubMarkdownSyntax.Inline] = []
             func flush() {
                 let value = inline(prose)
-                if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { output.append(.paragraph(value)) }
+                if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    output.append(.paragraph(link.map { self.link(value.trimmingCharacters(in: .whitespacesAndNewlines), to: $0) } ?? value))
+                }
                 prose.removeAll()
             }
-            for node in nodes {
+            for node in linked(nodes) {
                 switch node {
                 case let .image(source, children):
-                    flush(); output.append(.image(source: source, alt: inline(children)))
-                case let .link(_, children) where children.contains(where: { if case .image = $0 { return true }; return false }):
-                    flush(); output += paragraph(children)
+                    flush(); output.append(.picture(.init(source: source, alt: plain(children), link: link.flatMap(page))))
+                case let .link(destination, children) where children.contains(where: isPicture):
+                    flush(); output += paragraph(children, link: destination)
                 case let .html(value) where htmlTag(value)?.name == "img":
                     flush()
                     if let image = (try? SwiftSoup.parseBodyFragment(value))?.body()?.getChildNodes().first as? Element {
-                        output.append(.image(source: (try? image.attr("src")) ?? "", alt: (try? image.attr("alt")) ?? ""))
+                        output.append(.picture(picture(image, link: link)))
                     }
                 default: prose.append(node)
                 }
@@ -173,26 +143,56 @@ enum GitHubMarkdownDocument {
             return output
         }
 
-        private func flatten(_ root: MarkdownBlockNode) -> String {
-            var pending = [root]
-            var values: [String] = []
-            while let node = pending.popLast() {
-                switch node {
-                case let .paragraph(content), let .heading(_, content): values.append(inline(content))
-                case let .codeBlock(_, content): values.append(codeSpan(content))
-                case let .table(_, rows): values += rows.map { $0.cells.map { inline($0.content) }.joined(separator: " · ") }
-                default: pending += node.children.reversed()
-                }
+        private func isPicture(_ node: GitHubMarkdownSyntax.Inline) -> Bool {
+            switch node {
+            case .image: true
+            case let .html(value): htmlTag(value)?.name == "img"
+            default: false
             }
-            return values.joined(separator: "\n")
         }
 
-        func inline(_ nodes: [MarkdownInlineNode]) -> String {
+        private func picture(_ image: Element, link: String?) -> GitHubMarkdownPicture {
+            func attribute(_ name: String) -> String? { (try? image.attr(name)).flatMap { $0.isEmpty ? nil : $0 } }
+            return .init(source: attribute("src") ?? "", alt: attribute("alt") ?? "", width: attribute("width"), height: attribute("height"), link: link.flatMap(page))
+        }
+
+        /// The nodes with each `<a href>` among them, and what it holds, made the link it is.
+        private func linked(_ nodes: [GitHubMarkdownSyntax.Inline]) -> [GitHubMarkdownSyntax.Inline] {
+            var output: [GitHubMarkdownSyntax.Inline] = []
+            var opening: (destination: String, start: Int)?
+            for node in nodes {
+                guard case let .html(value) = node, let tag = htmlTag(value), tag.name == "a" else { output.append(node); continue }
+                if tag.isClosing {
+                    if let link = opening {
+                        let children = output[link.start...].flatMap { if case let .link(_, children) = $0 { children } else { [$0] } }
+                        output.replaceSubrange(link.start..., with: children.isEmpty ? [] : [.link(destination: link.destination, children)])
+                    }
+                    opening = nil
+                } else if let element = (try? SwiftSoup.parseBodyFragment(value))?.body()?.getChildNodes().first as? Element,
+                          let destination = try? element.attr("href"), !destination.isEmpty {
+                    opening = (destination, output.count)
+                }
+            }
+            return output
+        }
+
+        private func flatten(_ node: GitHubMarkdownSyntax.Block) -> String {
+            switch node {
+            case let .paragraph(content), let .heading(_, content): inline(content)
+            case let .code(_, content), let .html(content): codeSpan(content)
+            case let .table(_, rows): rows.map { $0.map(inline).joined(separator: " · ") }.joined(separator: "\n")
+            case let .quote(children), let .footnote(_, children): children.map(flatten).joined(separator: "\n")
+            case let .list(_, items): items.flatMap(\.children).map(flatten).joined(separator: "\n")
+            case .rule: ""
+            }
+        }
+
+        func inline(_ nodes: [GitHubMarkdownSyntax.Inline]) -> String {
             var output = ""
             var hiddenTag: String?
             var codeTag: String?
             var codeText = ""
-            for node in nodes {
+            for node in linked(nodes) {
                 if case let .html(value) = node {
                     if let tag = htmlTag(value), ignoredTags.contains(tag.name) {
                         if tag.isClosing, hiddenTag == tag.name {
@@ -202,7 +202,7 @@ enum GitHubMarkdownDocument {
                         }
                         continue
                     }
-                    if let tag = htmlTag(value), ["code", "kbd", "samp"].contains(tag.name) {
+                    if let tag = htmlTag(value), ["code", "samp"].contains(tag.name) {
                         if tag.isClosing, codeTag == tag.name {
                             output += codeSpan(codeText)
                             codeText = ""
@@ -215,13 +215,8 @@ enum GitHubMarkdownDocument {
                     if codeTag != nil {
                         codeText += value; continue
                     }
-                    if let tag = htmlTag(value), ["strong", "b", "em", "i", "s", "del", "strike"].contains(tag.name) {
-                        if hiddenTag == nil {
-                            output += ["strong", "b"].contains(tag.name) ? "**" : ["em", "i"].contains(tag.name) ? "*" : "~~"
-                        }
-                        continue
-                    }
-                    if htmlTag(value)?.name == "a" {
+                    if let tag = htmlTag(value), let style = styleTags[tag.name] {
+                        if hiddenTag == nil { output += tag.isClosing ? "</\(style)>" : "<\(style)>" }
                         continue
                     }
                     if hiddenTag == nil {
@@ -233,24 +228,23 @@ enum GitHubMarkdownDocument {
                 if codeTag != nil {
                     switch node {
                     case let .text(value), let .code(value): codeText += value
-                    case .softBreak, .lineBreak: codeText += "\n"
-                    default: codeText += inline([node])
+                    case .lineBreak: codeText += "\n"
+                    default: codeText += plain([node])
                     }
                     continue
                 }
                 switch node {
                 case let .text(value): output += escape(value)
-                case .softBreak, .lineBreak: output += "\n"
+                case .lineBreak: output += "\n"
                 case let .code(value): output += codeSpan(value)
                 case let .emphasis(children): output += "*\(inline(children))*"
                 case let .strong(children): output += "**\(inline(children))**"
                 case let .strikethrough(children): output += "~~\(inline(children))~~"
                 case let .link(destination, children):
-                    output += "[\(inline(children))](\(destination))"
+                    output += link(inline(children), to: destination)
                 case let .image(source, children):
-                    let label = inline(children)
-                    output += label.isEmpty ? escape(imageLabel(source: source)) : label
-                case let .math(content, _): output += escape(content)
+                    output += escape(imageLabel(source: source, fallback: plain(children)))
+                case let .footnote(label): output += "[^\(label)]"
                 case .html: break
                 }
             }
@@ -260,25 +254,98 @@ enum GitHubMarkdownDocument {
             return output
         }
 
-        private func callout(_ text: String) -> (kind: String, text: String)? {
-            let unescaped = text.replacingOccurrences(of: "\\[", with: "[").replacingOccurrences(of: "\\]", with: "]")
-            guard unescaped.hasPrefix("[!"), let end = unescaped.firstIndex(of: "]") else { return nil }
-            let kind = String(unescaped[unescaped.index(unescaped.startIndex, offsetBy: 2) ..< end]).uppercased()
-            guard ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"].contains(kind) else { return nil }
-            let rest = String(unescaped[unescaped.index(after: end)...]).trimmingCharacters(in: .whitespacesAndNewlines)
-            return (kind, rest)
+        /// What inline nodes say, without their marks.
+        private func plain(_ nodes: [GitHubMarkdownSyntax.Inline]) -> String {
+            nodes.map { node in
+                switch node {
+                case let .text(value), let .code(value): value
+                case .lineBreak: " "
+                case let .emphasis(children), let .strong(children), let .strikethrough(children), let .link(_, children), let .image(_, children): plain(children)
+                case .html, .footnote: ""
+                }
+            }.joined()
         }
 
-        private func escape(_ source: String) -> String {
-            source.reduce(into: "") { result, character in
-                if "\\`*_{}[]<>~".contains(character) {
-                    result.append("\\")
+        /// Text put together from HTML, in the form the rest of the document is in.
+        private func settled(_ source: String) -> String {
+            GitHubMarkdownSyntax.parse(source).map { node in
+                switch node {
+                case let .paragraph(content), let .heading(_, content): inline(content)
+                default: escape(source)
                 }
-                result.append(character)
+            }.joined(separator: "\n")
+        }
+
+        private func callout(_ text: String) -> (kind: String, text: String)? {
+            guard text.hasPrefix("&#91;!"), let end = text.range(of: "\\]") else { return nil }
+            let kind = text[..<end.lowerBound].dropFirst("&#91;!".count).uppercased()
+            guard ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"].contains(kind) else { return nil }
+            return (kind, text[end.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+
+        /// Marks that are meant as text. `\[` and `$` would open a formula, so these are written as entities.
+        func escape(_ source: String) -> String {
+            source.reduce(into: "") { result, character in
+                switch character {
+                case "[": result += "&#91;"
+                case "$": result += "&#36;"
+                case "&": result += "&amp;"
+                case "\\", "`", "*", "_", "]", "<", ">", "~": result += "\\\(character)"
+                default: result.append(character)
+                }
             }
         }
 
+        /// An address that may be opened: a page, or an address to write to.
+        private func page(_ destination: String) -> String? {
+            guard let scheme = destination.split(separator: ":").first?.lowercased(), ["https", "http", "mailto"].contains(scheme) else { return nil }
+            return destination
+        }
+
+        /// A link; what points at no page stays its label.
+        func link(_ label: String, to destination: String) -> String {
+            guard let destination = page(destination), !label.isEmpty else { return label }
+            let encoded = destination.reduce(into: "") { result, character in
+                if let byte = character.asciiValue, " ()<>[]\\|$\n\t".contains(character) { result += String(format: "%%%02X", byte) } else { result.append(character) }
+            }
+            return "[\(label)](\(encoded))"
+        }
+
+        /// Formulas are set aside while the rest is read: what looks like a mark in one is none. A dollar opens
+        /// one as on GitHub, after a space or a bracket and before what isn't a space, and prices have none.
+        func protectingFormulas(_ source: String) -> String {
+            guard source.contains("$") else { return source }
+            let code = GitHubMarkdownSyntax.regions(source).filter { $0.kind == .code }.map(\.range) + codeSpans(source).map(\.range)
+            var output = ""
+            var cursor = source.startIndex
+            for match in Self.formula?.matches(in: source, range: NSRange(source.startIndex..., in: source)) ?? [] {
+                func group(_ name: String) -> Substring? { Range(match.range(withName: name), in: source).map { source[$0] } }
+                guard let range = Range(match.range, in: source) else { continue }
+                let display = group("display"), quoted = group("quoted")
+                guard !code.contains(where: { quoted == nil ? $0.overlaps(range) : $0.contains(range.lowerBound) }) else { continue }
+                let body = (display ?? quoted ?? group("inline") ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
+                guard body.contains(/[A-Za-z\\^_{}=+*\/]/) else { continue }
+                output += source[cursor ..< range.lowerBound] + "\(formulaMark)\(formulas.count)END"
+                formulas.append(display == nil ? "$\(body)$" : "$$\(body)$$")
+                cursor = range.upperBound
+            }
+            return output + source[cursor...]
+        }
+
+        private static let formula = try? NSRegularExpression(
+            pattern: #"(?<![^\s(\[{"'*_,:;>-])(?:\$\$(?<display>(?:(?!\n\s*\n)[^$])+)\$\$|\$`(?<quoted>[^`\n]+)`\$|\$(?<inline>[^\s$`](?:[^$\n`]*[^\s$\\`])?)\$)(?![\w$])"#
+        )
+
+        func restoringFormulas(_ blocks: [GitHubMarkdownBlock]) -> [GitHubMarkdownBlock] {
+            guard !formulas.isEmpty else { return blocks }
+            return blocks.map { $0.mapped { text in
+                guard text.contains(formulaMark) else { return text }
+                return formulas.indices.reversed().reduce(text) { $0.replacingOccurrences(of: "\(formulaMark)\($1)END", with: formulas[$1]) }
+            } }
+        }
+
         private func codeSpan(_ text: String) -> String {
+            let text = text.replacingOccurrences(of: "\n", with: " ")
             let longest = text.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
             let fence = String(repeating: "`", count: longest + 1)
             let padding = text.hasPrefix("`") || text.hasSuffix("`") || text.hasPrefix(" ") && text.hasSuffix(" ") ? " " : ""
@@ -303,20 +370,20 @@ enum GitHubMarkdownDocument {
         }
 
         private func prepareHTML(_ source: String, depth: Int) -> PreparedHTML {
-            let ranges = markdown.parseBlockRange(source)
-            let codeRanges = ranges.filter { $0.type == .codeBlock }.map { $0.startIndex ..< $0.endIndex }
-                + codeSpans(source).map(\.range)
+            let regions = GitHubMarkdownSyntax.regions(source)
+            guard regions.contains(where: { $0.kind == .html }) else { return .init(source: source, blocks: [:]) }
+            let codeRanges = regions.filter { $0.kind == .code }.map(\.range) + codeSpans(source).map(\.range)
             var cursor = source.startIndex
             var result = ""
             var replacements: [String: [GitHubMarkdownBlock]] = [:]
             let nonce = "NORAHTML\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
-            for range in ranges where range.type == .htmlBlock {
-                guard range.startIndex >= cursor else { continue }
-                let end = htmlBlockEnd(source, range: range.startIndex ..< range.endIndex, codeRanges: codeRanges)
-                guard end > range.startIndex else { continue }
-                result += source[cursor ..< range.startIndex]
+            for range in regions.filter({ $0.kind == .html }).map(\.range) {
+                guard range.lowerBound >= cursor else { continue }
+                let end = htmlBlockEnd(source, range: range, codeRanges: codeRanges)
+                guard end > range.lowerBound else { continue }
+                result += source[cursor ..< range.lowerBound]
                 let key = "\(nonce)\(replacements.count)"
-                let fragment = String(source[range.startIndex ..< end])
+                let fragment = String(source[range.lowerBound ..< end])
                 replacements[key] = htmlBlocks(fragment, depth: depth + 1)
                 result += "\n\n\(key)\n\n"
                 cursor = end
@@ -342,7 +409,7 @@ enum GitHubMarkdownDocument {
         private func htmlBlockEnd(_ source: String, range: Range<String.Index>, codeRanges: [Range<String.Index>]) -> String.Index {
             let fragment = String(source[range])
             let trimmed = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let first = htmlTag(trimmed), ["details", "table", "div", "section", "article", "pre", "script", "style", "blockquote", "ul", "ol"].contains(first.name),
+            guard !trimmed.isEmpty, let first = tagEnd(trimmed, start: trimmed.startIndex).flatMap({ htmlTag(String(trimmed[..<$0])) }), ["details", "table", "div", "section", "article", "pre", "script", "style", "blockquote", "ul", "ol"].contains(first.name),
                   !first.isClosing, !first.isSelfClosing,
                   let expression = try? NSRegularExpression(pattern: #"<!--[\s\S]*?-->|<(?:(?:\"[^\"]*\")|(?:'[^']*')|[^'\">])*>"#) else { return range.upperBound }
             var nesting = 0
@@ -366,13 +433,12 @@ enum GitHubMarkdownDocument {
             var protectedSource = ""
             var cursor = source.startIndex
             let nonce = "NORACODE\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
-            for range in markdown.parseBlockRange(source) where range.type == .codeBlock {
-                protectedSource += source[cursor ..< range.startIndex]
+            for range in GitHubMarkdownSyntax.regions(source).filter({ $0.kind == .code }).map(\.range) {
+                protectedSource += source[cursor ..< range.lowerBound]
                 let key = "\(nonce)\(literalHTMLCode.count)"
-                let code = String(source[range.startIndex ..< range.endIndex])
-                literalHTMLCode[key] = markdown.parse(code).document.flatMap { convert($0, replacements: [:], depth: depth) }
+                literalHTMLCode[key] = GitHubMarkdownSyntax.parse(String(source[range])).flatMap { convert($0, replacements: [:], depth: depth) }
                 protectedSource += "\n\n\(key)\n\n"
-                cursor = range.endIndex
+                cursor = range.upperBound
             }
             protectedSource += source[cursor...]
             protectedSource = protectInlineCode(protectedSource)
@@ -416,7 +482,7 @@ enum GitHubMarkdownDocument {
                     }
                     if source.distance(from: run, to: end) == count {
                         let candidate = String(source[opening ..< end])
-                        if case let .paragraph(content)? = markdown.parse(candidate).document.first,
+                        if case let .paragraph(content)? = GitHubMarkdownSyntax.parse(candidate).first,
                            content.count == 1, case let .code(text) = content[0]
                         {
                             spans.append(.init(range: opening ..< end, text: codeSpan(text)))
@@ -480,6 +546,11 @@ enum GitHubMarkdownDocument {
             return output
         }
 
+        /// Text of an element, which goes on to be read as Markdown: what was written as `&lt;` is no tag there either.
+        private func markup(_ node: TextNode) -> String {
+            restoreInlineCode(node.getWholeText().replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;"))
+        }
+
         private func htmlNodes(_ nodes: [Node], depth: Int) -> [GitHubMarkdownBlock] {
             guard depth < maxDepth else {
                 let text = nodes.map { plainHTML($0) }.joined()
@@ -493,7 +564,7 @@ enum GitHubMarkdownDocument {
             }
             for node in nodes {
                 if let text = node as? TextNode {
-                    prose += restoreInlineCode(text.getWholeText()); continue
+                    prose += markup(text); continue
                 }
                 guard let element = node as? Element else { continue }
                 let tag = element.tagNameNormal()
@@ -502,7 +573,7 @@ enum GitHubMarkdownDocument {
                 case "details":
                     flush()
                     let summary = element.getChildNodes().compactMap { $0 as? Element }.first { $0.tagNameNormal() == "summary" }
-                    let title = summary.map { htmlInlineNodes($0.getChildNodes()) }.flatMap { $0.isEmpty ? nil : $0 } ?? GHL("Details")
+                    let title = summary.map { settled(htmlInlineNodes($0.getChildNodes())) }.flatMap { $0.isEmpty ? nil : $0 } ?? GHL("Details")
                     let children = element.getChildNodes().filter { $0 !== summary }
                     output.append(.disclosure(title: title, children: htmlNodes(children, depth: depth + 1), isExpanded: element.hasAttr("open")))
                 case "table":
@@ -518,16 +589,17 @@ enum GitHubMarkdownDocument {
                     flush()
                     let items = element.getChildNodes().compactMap { $0 as? Element }.filter { $0.tagNameNormal() == "li" }
                     let start = tag == "ol" ? Int((try? element.attr("start")) ?? "") ?? 1 : nil
-                    output.append(.list(orderedStart: start, items: items.map { htmlNodes($0.getChildNodes(), depth: depth + 1) }))
+                    output.append(.list(start: start, items: items.map { .init(children: htmlNodes($0.getChildNodes(), depth: depth + 1)) }))
                 case "img":
                     flush()
-                    output.append(.image(source: (try? element.attr("src")) ?? "", alt: (try? element.attr("alt")) ?? ""))
+                    let link = sequence(first: element, next: { $0.parent() }).first { $0.tagNameNormal() == "a" }
+                    output.append(.picture(picture(element, link: try? link?.attr("href"))))
                 case "hr": flush(); output.append(.rule)
                 case "h1", "h2", "h3", "h4", "h5", "h6":
                     flush()
-                    output.append(.heading(level: Int(tag.dropFirst()) ?? 3, text: htmlInlineNodes(element.getChildNodes())))
+                    output.append(.heading(level: Int(tag.dropFirst()) ?? 3, text: settled(htmlInlineNodes(element.getChildNodes()))))
                 default:
-                    if containerTags.contains(tag) {
+                    if containerTags.contains(tag) || isPicture(element) {
                         flush()
                         output += htmlNodes(element.getChildNodes(), depth: depth + 1)
                     } else {
@@ -537,6 +609,12 @@ enum GitHubMarkdownDocument {
             }
             flush()
             return output
+        }
+
+        /// Whether an element, such as a link, holds a picture and nothing to read.
+        private func isPicture(_ element: Element) -> Bool {
+            guard ["a", "picture", "center", "span"].contains(element.tagNameNormal()), let pictures = try? element.select("img"), !pictures.isEmpty() else { return false }
+            return plainHTML(element).allSatisfy(\.isWhitespace)
         }
 
         private func htmlTable(_ element: Element, depth: Int) -> [GitHubMarkdownBlock] {
@@ -554,7 +632,7 @@ enum GitHubMarkdownDocument {
             }
             let rowElements = rows(element)
             let rowCells = rowElements.map { row in row.getChildNodes().compactMap { $0 as? Element }.filter { ["th", "td"].contains($0.tagNameNormal()) } }
-            let cells = rowCells.map { $0.map { htmlInlineNodes($0.getChildNodes()).trimmingCharacters(in: .whitespacesAndNewlines) } }
+            let cells = rowCells.map { $0.map { settled(htmlInlineNodes($0.getChildNodes()).trimmingCharacters(in: .whitespacesAndNewlines)) } }
             guard let first = cells.first else { return htmlNodes(element.getChildNodes(), depth: depth + 1) }
             guard cells.count <= 500, cells.allSatisfy({ $0.count <= 32 }) else {
                 return [.paragraph(cells.map { $0.joined(separator: " · ") }.joined(separator: "\n"))]
@@ -586,21 +664,21 @@ enum GitHubMarkdownDocument {
 
         private func htmlInlineNode(_ node: Node, depth: Int = 0) -> String {
             if let text = node as? TextNode {
-                return restoreInlineCode(text.getWholeText())
+                return markup(text)
             }
             guard let element = node as? Element else { return "" }
             let tag = element.tagNameNormal()
             guard !ignoredTags.contains(tag) else { return "" }
             guard depth < maxDepth else { return escape(plainHTML(element)) }
             let children = htmlInlineNodes(element.getChildNodes(), depth: depth + 1)
+            if let style = styleTags[tag] { return styled(children, style) }
             switch tag {
             case "br": return "\n"
-            case "strong", "b": return "**\(children)**"
-            case "em", "i": return "*\(children)*"
-            case "code", "kbd", "samp": return codeSpan(plainHTML(element))
-            case "s", "del", "strike": return "~~\(children)~~"
+            case "code", "samp": return codeSpan(plainHTML(element))
             case "img":
                 let alt = (try? element.attr("alt")) ?? ""
+                // A picture described as nothing is only there for its looks.
+                if alt.isEmpty, element.hasAttr("alt") { return "" }
                 let title = (try? element.attr("title")) ?? ""
                 let source = (try? element.attr("src")) ?? ""
                 let parentLink = element.parent()?.tagNameNormal() == "a" ? ((try? element.parent()?.attr("href")) ?? "") : ""
@@ -608,11 +686,21 @@ enum GitHubMarkdownDocument {
             case "a":
                 if !children.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let href = (try? element.attr("href")) ?? ""
-                    return "[\(children)](\(href))"
+                    let label = children.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+                    return link(label.trimmingCharacters(in: .whitespaces), to: href)
                 }
                 return escape(imageLabel(source: (try? element.attr("href")) ?? ""))
             default: return children
             }
+        }
+
+        /// A tag begins and ends in one paragraph, and never stands alone on a line, where it would open a
+        /// block of HTML.
+        private func styled(_ children: String, _ tag: String) -> String {
+            let text = children.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return children }
+            let lines = text.split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }.joined(separator: "\n")
+            return (children.first?.isWhitespace == true ? " " : "") + "<\(tag)>\(lines)</\(tag)>" + (children.last?.isWhitespace == true ? " " : "")
         }
 
         private func plainHTML(_ node: Node) -> String {
@@ -627,6 +715,27 @@ enum GitHubMarkdownDocument {
                 pending += element.getChildNodes().reversed()
             }
             return output
+        }
+    }
+}
+
+private extension GitHubMarkdownBlock {
+    /// The block with each of its texts changed.
+    func mapped(_ change: (String) -> String) -> Self {
+        func each(_ blocks: [Self]) -> [Self] { blocks.map { $0.mapped(change) } }
+        return switch self {
+        case let .paragraph(text): .paragraph(change(text))
+        case let .heading(level, text): .heading(level: level, text: change(text))
+        case let .code(language, text): .code(language: language, text: change(text))
+        case let .picture(picture):
+            .picture(.init(source: change(picture.source), alt: change(picture.alt), width: picture.width, height: picture.height, link: picture.link.map(change)))
+        case let .quote(children): .quote(each(children))
+        case let .callout(kind, children): .callout(kind: kind, children: each(children))
+        case let .list(start, items): .list(start: start, items: items.map { .init(isDone: $0.isDone, children: each($0.children)) })
+        case let .table(table): .table(.init(headers: table.headers.map(change), rows: table.rows.map { $0.map(change) }, alignments: table.alignments))
+        case let .disclosure(title, children, isExpanded): .disclosure(title: change(title), children: each(children), isExpanded: isExpanded)
+        case let .footnote(label, children): .footnote(label: label, children: each(children))
+        case .rule: .rule
         }
     }
 }

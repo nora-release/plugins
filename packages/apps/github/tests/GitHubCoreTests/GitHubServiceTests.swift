@@ -59,20 +59,19 @@ struct GitHubServiceTests {
         let model = GitHubService { method, parameters in try await host.request(method, parameters) }
         await model.restore(); await model.selectItem(item)
         await model.disconnect()
-        #expect(model.user == nil && model.detail == nil && model.items.isEmpty)
+        #expect(model.user == nil && model.detail == nil)
         #expect(await host.credentials == nil)
     }
-    @Test("Independent native panels keep their selection and filters separate")
+    @Test("Independent native panels keep their selection separate")
     func separatePanels() async {
         let host = CoreHostFixture()
         let first = GitHubService { method, parameters in try await host.request(method, parameters) }
         let second = GitHubService { method, parameters in try await host.request(method, parameters) }
         await first.restore(); await second.restore()
         await first.selectItem(item)
-        first.query = "first panel"
         #expect(first.detail != nil && first.kind == .pullRequests)
         #expect(second.detail == nil)
-        #expect(second.kind == .issues && second.query.isEmpty)
+        #expect(second.kind == .issues)
     }
     @Test("Discussion history automatically loads beyond two hundred timeline events")
     func completeTimeline() async {

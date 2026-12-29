@@ -14,52 +14,25 @@ extension EnvironmentValues {
     }
 }
 
-private struct GitHubRenderedImagesKey: EnvironmentKey {
-    static let defaultValue: [GitHubImageSources.Rendered] = []
-}
-
-extension EnvironmentValues {
-    /// The pictures of the body GitHub rendered for the Markdown being drawn.
-    var githubRenderedImages: [GitHubImageSources.Rendered] {
-        get { self[GitHubRenderedImagesKey.self] }
-        set { self[GitHubRenderedImagesKey.self] = newValue }
-    }
-}
-
-/// A picture GitHub serves, fetched through Nora; the placeholder shows while it loads, and is told
-/// when it couldn't be had.
-struct GitHubRemoteImage<Placeholder: View>: View {
+/// A picture GitHub serves, fetched through Nora; the placeholder shows until it is there, or when it
+/// can't be had.
+struct GitHubRemoteImage<Picture: View, Placeholder: View>: View {
     let url: URL?
-    var fit = false
-    @ViewBuilder let placeholder: (_ failed: Bool) -> Placeholder
+    @ViewBuilder let picture: (NSImage) -> Picture
+    @ViewBuilder let placeholder: () -> Placeholder
     @Environment(\.githubImages) private var images
     @State private var image: NSImage?
-    @State private var failed = false
-
-    init(url: URL?, fit: Bool = false, @ViewBuilder placeholder: @escaping (_ failed: Bool) -> Placeholder) {
-        self.url = url
-        self.fit = fit
-        self.placeholder = placeholder
-    }
-
-    init(url: URL?, @ViewBuilder placeholder: @escaping () -> Placeholder) {
-        self.init(url: url) { _ in placeholder() }
-    }
 
     var body: some View {
         Group {
-            if let image {
-                if fit { Image(nsImage: image).resizable().scaledToFit() } else { Image(nsImage: image).resizable().scaledToFill() }
-            } else {
-                placeholder(failed)
-            }
+            if let image { picture(image) } else { placeholder() }
         }
         .task(id: url) {
-            image = nil; failed = false
-            guard let url, let images else { failed = true; return }
+            image = nil
+            guard let url, let images else { return }
             let data = await images.data(url)
             guard !Task.isCancelled else { return }
-            if let data, let picture = NSImage(data: data) { image = picture } else { failed = true }
+            image = data.flatMap(NSImage.init(data:))
         }
     }
 }

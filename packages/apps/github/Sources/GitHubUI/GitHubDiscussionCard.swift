@@ -1,5 +1,8 @@
 import GitHubCore
+import Hugeicons
+import NoraUI
 import SwiftUI
+import ThemeKit
 
 struct GitHubDiscussionCard: View {
     let value: GitHubValue
@@ -9,29 +12,20 @@ struct GitHubDiscussionCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            GitHubAvatar(person: value.person, size: 32).padding(.top, 6)
-            VStack(alignment: .leading, spacing: 0) {
+            GitHubAvatar(person: value.person, size: 32)
+            Block(variant: .outlined) {
                 HStack(spacing: 8) {
-                    Text(value.person.login).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(value.person.login).font(.app(size: 13, weight: .semibold)).lineLimit(1)
+                    if isDescription, let association { Tag(association, size: .small) }
                     Spacer(minLength: 8)
+                    if let status = reviewStatus { Tag(status.title, color: status.color, size: .small, icon: status.icon) }
                     GitHubDate(date: value.eventDate, relative: true)
-                    if let status = reviewStatus {
-                        Label(status.title, systemImage: status.symbol)
-                            .font(.system(size: 10, weight: .medium)).foregroundStyle(status.color)
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(status.color.opacity(0.09), in: RoundedRectangle(cornerRadius: 3))
-                    } else if isDescription, let association = association {
-                        Text(association).font(.system(size: 10)).foregroundStyle(.secondary)
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 3))
-                    }
                 }
-                .padding(.horizontal, 14).frame(minHeight: 40)
-                .background(Color.primary.opacity(0.025))
-                Divider().opacity(0.7)
+                .padding(.horizontal, 14).frame(height: 38)
+                Divider()
                 VStack(alignment: .leading, spacing: 12) {
                     if kind == .codeComment {
-                        Text(codeLocation).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                        Text(codeLocation).font(.app(size: 11, design: .monospaced)).foregroundStyle(.textSecondary)
                             .textSelection(.enabled)
                         if !value["diff_hunk"].text.isEmpty {
                             GitHubReviewContext(patch: value["diff_hunk"].text, fileName: value["path"].text)
@@ -39,15 +33,14 @@ struct GitHubDiscussionCard: View {
                     }
                     if bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Text(isDescription ? GHL("No description provided.") : kind == .review ? GHL("Submitted a review without a comment.") : GHL("No comment provided."))
-                            .font(.system(size: 12)).foregroundStyle(.secondary)
-                    } else { GitHubMarkdownView(source: bodyText, html: value["body_html"].text) }
+                            .font(.app(size: 13)).foregroundStyle(.textSecondary)
+                    } else {
+                        GitHubMarkdownView(source: bodyText, html: value["body_html"].text)
+                    }
                     reactions
                 }
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Color.primary.opacity(0.008), in: RoundedRectangle(cornerRadius: 6))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.09)) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("github.discussion.\(isDescription ? "description" : value.id)")
@@ -64,14 +57,14 @@ struct GitHubDiscussionCard: View {
         default: nil
         }
     }
-    private var reviewStatus: (title: String, symbol: String, color: Color)? {
+    private var reviewStatus: (title: String, icon: Hugeicon, color: TagColor?)? {
         guard kind == .review else { return nil }
-        switch value["state"].text.uppercased() {
-        case "APPROVED": return (GHL("Approved"), "checkmark.circle", .green)
-        case "CHANGES_REQUESTED": return (GHL("Changes requested"), "exclamationmark.bubble", .orange)
-        case "DISMISSED": return (GHL("Dismissed"), "minus.circle", .secondary)
-        case "PENDING": return (GHL("Pending review"), "clock", .secondary)
-        default: return (GHL("Reviewed"), "text.bubble", .secondary)
+        return switch value["state"].text.uppercased() {
+        case "APPROVED": (GHL("Approved"), .checkmarkCircle02, .success)
+        case "CHANGES_REQUESTED": (GHL("Changes requested"), .alertCircle, .warning)
+        case "DISMISSED": (GHL("Dismissed"), .minusSignCircle, nil)
+        case "PENDING": (GHL("Pending review"), .clock01, nil)
+        default: (GHL("Reviewed"), GitHubIcons.discussion, nil)
         }
     }
     @ViewBuilder private var reactions: some View {
@@ -79,11 +72,7 @@ struct GitHubDiscussionCard: View {
         let visible = keys.filter { (value["reactions"][$0.0].int ?? 0) > 0 }
         if !visible.isEmpty {
             HStack(spacing: 6) {
-                ForEach(visible, id: \.0) { key, emoji in
-                    Text("\(emoji) \(value["reactions"][key].int ?? 0)")
-                        .font(.system(size: 11)).padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(.quaternary.opacity(0.4), in: Capsule())
-                }
+                ForEach(visible, id: \.0) { key, emoji in Tag("\(emoji) \(value["reactions"][key].int ?? 0)", shape: .round) }
             }
         }
     }
@@ -94,10 +83,10 @@ struct GitHubEventRow: View {
     var body: some View {
         HStack(spacing: 9) {
             GitHubAvatar(person: entry.value.person, size: 18)
-            Text(entry.title).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading).help(entry.title)
+            Text(entry.title).font(.app(size: 12)).foregroundStyle(.textSecondary).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading).tooltip(entry.title)
             if !entry.value.shortSHA.isEmpty {
-                Text(entry.value.shortSHA).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(entry.value.shortSHA).font(.app(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(.textSecondary).textSelection(.enabled)
             }
             GitHubDate(date: entry.date, relative: true)
         }
@@ -105,13 +94,14 @@ struct GitHubEventRow: View {
     }
 }
 
+/// The lines a review comment is about.
 private struct GitHubReviewContext: View {
     let patch: String
     let fileName: String
     var body: some View {
-        GitHubNativeDiff(patch: patch, fileName: fileName, layout: .unified)
+        GitHubDiff(patch: patch, fileName: fileName, layout: .unified)
             .frame(height: min(176, CGFloat(patch.split(separator: "\n").count) * 22 + 8))
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.06)) }
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.themed { $0.content.divider }) }
     }
 }

@@ -2,10 +2,10 @@ import Foundation
 
 public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
     case invalidCredential
-    case searchScopeTooLarge
     case invalidRepository
     case invalidPage
     case unauthenticated
+    case notificationsNotConnected
     case forbidden
     case ssoAuthorizationRequired
     case rateLimited(retryAt: Date?)
@@ -21,14 +21,14 @@ public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
         switch self {
         case .invalidCredential:
             GHC("Enter a valid GitHub token.")
-        case .searchScopeTooLarge:
-            GHC("Your repository scope is too large for one GitHub search. Select a specific repository.")
         case .invalidRepository:
             GHC("Choose a repository in owner/name format.")
         case .invalidPage:
             GHC("The requested GitHub page is invalid.")
         case .unauthenticated:
             GHC("Your GitHub connection has expired. Connect again.")
+        case .notificationsNotConnected:
+            GHC("This connection cannot read notifications. Sign in with GitHub in the GitHub panel.")
         case .forbidden:
             GHC("GitHub denied access. Check that your connection has read access to this repository.")
         case .ssoAuthorizationRequired:
@@ -56,12 +56,16 @@ public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
 public struct GitHubAPI: Sendable {
     public static let apiVersion = "2026-03-10"
     private static let pageLimit = 10_000
+    /// How long to wait before each repeat of a request that never reached GitHub.
+    private static let retryPauses: [Duration] = [.milliseconds(300), .seconds(1)]
+    /// A request that took longer than this to fail is not repeated: whoever waits for it has waited enough.
+    private static let retryLimit = Duration.seconds(5)
+
     private let token: String
     private let transport: any GitHubHTTPTransport
-    public init(token: String, transport: any GitHubHTTPTransport) {
-        self.token = token; self.transport = transport
-    }
-    public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", decodeJSON: Bool = true) async throws -> GitHubResult {
+    public init(token: String, transport: any GitHubHTTPTransport) { self.token = token; self.transport = transport }
+
+    public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", headers: [String: String] = [:], decodeJSON: Bool = true) async throws -> GitHubResult {
         try Task.checkCancellation()
         guard GitHubCredentials.isValidToken(token), path.hasPrefix("/"), !path.hasPrefix("//"),
               let url = URL(string: "https://api.github.com" + path), url.host == "api.github.com", url.user == nil, url.password == nil else {
@@ -72,16 +76,13 @@ public struct GitHubAPI: Sendable {
         request.setValue(accept, forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(Self.apiVersion, forHTTPHeaderField: "X-GitHub-Api-Version")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body {
             request.httpBody = try JSONEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let data: Data
-        let response: HTTPURLResponse
-        do { (data, response) = try await transport.send(request) }
-        catch is CancellationError { throw CancellationError() }
-        catch let error as URLError where error.code == .cancelled { throw CancellationError() }
-        catch { throw GitHubAPIError.networkUnavailable }
+        // Every GraphQL request here is a query.
+        let (data, response) = try await deliver(request, repeats: method == "GET" || path == "/graphql")
         try Task.checkCancellation()
         guard response.url == request.url else { throw GitHubAPIError.invalidResponse }
         guard expectedStatuses.contains(response.statusCode) else { throw responseError(response, data: data) }
@@ -89,6 +90,20 @@ public struct GitHubAPI: Sendable {
         return GitHubResult(data: value, headers: response.allHeaderFields.reduce(into: [:]) { result, field in
             if let key = field.key as? String, let value = field.value as? String { result[key.lowercased()] = value }
         }, status: response.statusCode)
+    }
+    /// Sends the request, again when the connection drops and asking twice does no harm.
+    private func deliver(_ request: URLRequest, repeats: Bool) async throws -> (Data, HTTPURLResponse) {
+        var pauses = repeats ? Self.retryPauses[...] : []
+        while true {
+            let start = ContinuousClock.now
+            do { return try await transport.send(request) }
+            catch is CancellationError { throw CancellationError() }
+            catch let error as URLError where error.code == .cancelled { throw CancellationError() }
+            catch {
+                guard start.duration(to: .now) < Self.retryLimit, let pause = pauses.popFirst() else { throw GitHubAPIError.networkUnavailable }
+                try await Task.sleep(for: pause)
+            }
+        }
     }
     public func currentUser() async throws -> GitHubValue { try await request(path: "/user").data }
     public func repositories(page: Int = 1) async throws -> GitHubPage {

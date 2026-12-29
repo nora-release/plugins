@@ -9,9 +9,14 @@ plugin_signing_identity="${NORA_PLUGIN_SIGNING_IDENTITY:--}"
     exit 2
 }
 
-swift build --package-path "$plugin_root" --configuration "$plugin_configuration" --product PluginHost
-swift build --package-path "$plugin_root" --configuration "$plugin_configuration" --product PluginExtension
-plugin_binaries="$(swift build --package-path "$plugin_root" --configuration "$plugin_configuration" --show-bin-path)"
+plugin_build=(swift build --package-path "$plugin_root" --configuration "$plugin_configuration")
+# A release names both, such as "arm64 x86_64"; a build for this Mac names none.
+for plugin_arch in ${NORA_PLUGIN_ARCHS:-}; do
+    plugin_build+=(--arch "$plugin_arch")
+done
+"${plugin_build[@]}" --product PluginHost
+"${plugin_build[@]}" --product PluginExtension
+plugin_binaries="$("${plugin_build[@]}" --show-bin-path | tail -1)"
 plugin_staging="$(mktemp -d "$plugin_root/.build/github-app.XXXXXX")"
 trap 'rm -rf "$plugin_staging"' EXIT
 
@@ -35,8 +40,8 @@ extension = app / 'Contents/Extensions/NativePlugin.appex'
 common = {
     'CFBundleDevelopmentRegion': 'en',
     'CFBundleInfoDictionaryVersion': '6.0',
-    'CFBundleShortVersionString': manifest['version'],
-    'CFBundleVersion': '1',
+    'CFBundleShortVersionString': re.split('[-+]', manifest['version'])[0],
+    'CFBundleVersion': re.split('[-+]', manifest['version'])[0],
     'CFBundleName': manifest['name'],
     'CFBundleDisplayName': manifest['name'],
     'LSMinimumSystemVersion': '15.0',
@@ -78,6 +83,12 @@ shutil.copy2(root / 'README.md', app / 'Contents/Resources/README.md')
     'com.apple.security.network.client': True,
 }))
 PY
+
+# Local symbols are close to half of a release's size.
+if [[ "$plugin_configuration" == release ]]; then
+    strip -x "$plugin_staging/NoraGitHub.app/Contents/MacOS/PluginHost" \
+        "$plugin_staging/NoraGitHub.app/Contents/Extensions/NativePlugin.appex/Contents/MacOS/PluginExtension"
+fi
 
 plugin_signing_options=(--force --sign "$plugin_signing_identity" --options runtime --entitlements "$plugin_staging/sandbox.entitlements")
 if [[ "$plugin_signing_identity" != - ]]; then

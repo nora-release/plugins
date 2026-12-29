@@ -1,7 +1,6 @@
 "%@ merged into %@ from %@" = "%1$@ 将 %3$@ 合并到了 %2$@";
 "%@ opened this %@" = "%1$@ 于%2$@创建";
 "%@ wants to merge into %@ from %@" = "%1$@ 想把 %3$@ 合并到 %2$@";
-"%lld comments" = "%lld 条评论";
 "%lld commit updates" = "%lld 次提交更新";
 "%lld commits" = "%lld 次提交";
 "%lld folded away as noise" = "已收起 %lld 条噪音";
@@ -19,7 +18,6 @@
 "Assignees" = "负责人";
 "Back to Inbox" = "返回收件箱";
 "Binary files differ" = "二进制文件有变更";
-"Board" = "看板";
 "Cancel run" = "取消运行";
 "Cancel" = "取消";
 "Caution" = "注意";
@@ -94,7 +92,6 @@
 "Leave a comment" = "写下留言";
 "Leave a comment…" = "写下你的留言…";
 "Loading GitHub content" = "正在加载 GitHub 内容";
-"Loading" = "正在加载";
 "Locked this conversation" = "锁定了讨论";
 "Manage repository access" = "管理仓库访问权限";
 "Mark %lld as Done" = "将 %lld 条标为完成";
@@ -119,7 +116,6 @@
 "No description provided." = "暂无描述。";
 "No diff content is available for this file." = "此文件没有可显示的变更内容。";
 "No labels" = "暂无标签";
-"No matching items." = "没有匹配的条目。";
 "No matching notifications." = "没有匹配的通知。";
 "No merge methods are available for this repository." = "此仓库没有可用的合并方式。";
 "No milestone" = "暂无里程碑";
@@ -127,9 +123,7 @@
 "No text changes are available for this file." = "此文件没有可显示的文本变更。";
 "Note" = "提示";
 "Nothing cleared yet." = "还没有清除过通知。";
-"Nothing needs you right now." = "现在没有需要你处理的事。";
 "Open GitHub" = "打开 GitHub";
-"Open issues and pull requests that involve you show up here." = "跟你有关、还开着的 Issue 和 PR 会出现在这里。";
 "Open on GitHub" = "在 GitHub 中打开";
 "Open" = "未关闭";
 "Owner" = "所有者";

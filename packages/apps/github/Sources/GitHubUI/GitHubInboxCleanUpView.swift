@@ -84,7 +84,7 @@ struct GitHubInboxCleanUpView: View {
                     }
                 }
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                .padding(10).background(GitHubBoardStyle.labelFill.opacity(0.7), in: RoundedRectangle(cornerRadius: 7))
+                .padding(10).background(GitHubPanelStyle.labelFill.opacity(0.7), in: RoundedRectangle(cornerRadius: 7))
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 12)

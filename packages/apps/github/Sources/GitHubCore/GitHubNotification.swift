@@ -60,7 +60,9 @@ public struct GitHubNotification: Identifiable, Hashable, Sendable {
     public var isParticipating: Bool { Self.participatingReasons.contains(reason) }
 
     /// The issue or pull request it is about, the same for every notification of that thread.
-    public var threadKey: String? { number.map { "\(repository.lowercased())#\($0)" } }
+    public var threadKey: String? { number.map { Self.threadKey(repository: repository, number: $0) } }
+
+    static func threadKey(repository: String, number: Int) -> String { "\(repository.lowercased())#\(number)" }
 
     /// The page on github.com closest to what it is about. GitHub gives no address for some kinds.
     public var webURL: URL {

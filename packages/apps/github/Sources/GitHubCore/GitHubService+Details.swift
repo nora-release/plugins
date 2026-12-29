@@ -19,7 +19,6 @@ extension GitHubService {
             guard result["number"].int == number, ["open", "closed"].contains(result["state"].text) else { throw GitHubAPIError.invalidResponse }
             let value = item.merging(result).setting("repository", item["repository"].setting("full_name", .string(repo)))
             detail = value; selectedItem = value
-            if let index = items.firstIndex(where: { Self.itemKey($0) == key }) { items[index] = value }
             isLoadingDetail = false
             await present()
             let names: [GitHubSection] = kind == .pullRequests ? [.repository, .comments, .reviews, .reviewComments, .timeline, .checks, .statuses, .workflows, .commits] : [.repository, .comments, .timeline]

@@ -1,7 +1,6 @@
 "%@ merged into %@ from %@" = "%1$@ merged into %2$@ from %3$@";
 "%@ opened this %@" = "%1$@ opened this %2$@";
 "%@ wants to merge into %@ from %@" = "%1$@ wants to merge into %2$@ from %3$@";
-"%lld comments" = "%lld comments";
 "%lld commit updates" = "%lld commit updates";
 "%lld commits" = "%lld commits";
 "%lld folded away as noise" = "%lld folded away as noise";
@@ -19,7 +18,6 @@
 "Assignees" = "Assignees";
 "Back to Inbox" = "Back to Inbox";
 "Binary files differ" = "Binary files differ";
-"Board" = "Board";
 "Cancel run" = "Cancel run";
 "Cancel" = "Cancel";
 "Caution" = "Caution";
@@ -94,7 +92,6 @@
 "Leave a comment" = "Leave a comment";
 "Leave a comment…" = "Leave a comment…";
 "Loading GitHub content" = "Loading GitHub content";
-"Loading" = "Loading";
 "Locked this conversation" = "Locked this conversation";
 "Manage repository access" = "Manage repository access";
 "Mark %lld as Done" = "Mark %lld as Done";
@@ -119,7 +116,6 @@
 "No description provided." = "No description provided.";
 "No diff content is available for this file." = "No diff content is available for this file.";
 "No labels" = "No labels";
-"No matching items." = "No matching items.";
 "No matching notifications." = "No matching notifications.";
 "No merge methods are available for this repository." = "No merge methods are available for this repository.";
 "No milestone" = "No milestone";
@@ -127,9 +123,7 @@
 "No text changes are available for this file." = "No text changes are available for this file.";
 "Note" = "Note";
 "Nothing cleared yet." = "Nothing cleared yet.";
-"Nothing needs you right now." = "Nothing needs you right now.";
 "Open GitHub" = "Open GitHub";
-"Open issues and pull requests that involve you show up here." = "Open issues and pull requests that involve you show up here.";
 "Open on GitHub" = "Open on GitHub";
 "Open" = "Open";
 "Owner" = "Owner";

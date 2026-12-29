@@ -18,20 +18,20 @@ struct GitHubInboxDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             bar
-            Rectangle().fill(GitHubBoardStyle.divider).frame(height: 1)
+            Rectangle().fill(GitHubPanelStyle.divider).frame(height: 1)
             if let item {
                 if service.selectedItem?.itemKey == item.itemKey {
                     GitHubItemDetailView(service: service, item: service.detail ?? item, drafts: $drafts).id(item.itemKey)
                 } else {
                     // The details load once the person stays on a notification.
-                    GitHubDrawerPlaceholder(item: item)
+                    GitHubDetailPlaceholder(item: item)
                 }
             } else {
                 summary
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(GitHubBoardStyle.drawer)
+        .background(GitHubPanelStyle.detail)
         .accessibilityIdentifier("github.inbox.details")
     }
 
@@ -51,7 +51,7 @@ struct GitHubInboxDetailView: View {
                     Text(GHL("Done")).font(.system(size: 12, weight: .medium))
                 }
                 .padding(.horizontal, 10).frame(height: 26)
-                .background(GitHubBoardStyle.labelFill, in: RoundedRectangle(cornerRadius: 7))
+                .background(GitHubPanelStyle.labelFill, in: RoundedRectangle(cornerRadius: 7))
                 .contentShape(RoundedRectangle(cornerRadius: 7))
             }
             .buttonStyle(.plain).padding(.leading, 4)
@@ -71,5 +71,28 @@ struct GitHubInboxDetailView: View {
         }
         .frame(maxWidth: 460).padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// What stands in for the details until they load: the title and state, then rows to come.
+struct GitHubDetailPlaceholder: View {
+    let item: GitHubValue
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(item.title).font(.system(size: 18, weight: .semibold)).lineLimit(3)
+            GitHubStatePill(item: item)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(0 ..< 4, id: \.self) { row in
+                    RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06))
+                        .frame(maxWidth: row == 3 ? 260 : .infinity).frame(height: row == 0 ? 72 : 14)
+                }
+            }
+            .padding(.top, 10)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 24).padding(.top, 22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
     }
 }

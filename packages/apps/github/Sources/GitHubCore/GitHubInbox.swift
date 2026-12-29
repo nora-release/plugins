@@ -238,6 +238,13 @@ public final class GitHubInbox {
         }
     }
 
+    /// Shows a pull request merged here as such, without waiting for GitHub to tell.
+    func markMerged(repository: String, number: Int) {
+        let key = GitHubNotification.threadKey(repository: repository, number: number), state = states[key]
+        states[key] = GitHubThreadState(status: .merged, author: state?.author ?? "", isBot: state?.isBot ?? false)
+        findNoise()
+    }
+
     private func findNoise() {
         noise = GitHubNoiseFilter(rules: memory.rules).matches(notifications.filter { !memory.pinned.contains($0.id) }, states: states)
     }

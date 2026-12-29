@@ -83,7 +83,7 @@ extension GitHubService {
             guard isCurrentDetail(revision, key: key) else { return }
             self.detail = detail.merging(fresh).merging(.object(["state": .string("closed"), "merged": .bool(true), "merge_commit_sha": response.data["sha"]]))
             selectedItem = self.detail; mergeProposal = nil
-            removeFeedItem(key: key)
+            inbox.markMerged(repository: proposal.repository, number: proposal.number)
             await present()
             await loadSection(.timeline)
         } catch is CancellationError {} catch {

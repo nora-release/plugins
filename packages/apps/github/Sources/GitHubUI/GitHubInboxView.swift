@@ -8,7 +8,6 @@ struct GitHubInboxView: View {
     private static let sideBySideWidth: CGFloat = 860
 
     @Bindable var model: GitHubInboxModel
-    @Binding var tab: GitHubPanelTab
     @Binding var drafts: [String: String]
     var searchFocused: FocusState<Bool>.Binding
     let reconnect: () -> Void
@@ -26,7 +25,7 @@ struct GitHubInboxView: View {
             } else if geometry.size.width >= Self.sideBySideWidth {
                 HStack(spacing: 0) {
                     list.frame(width: Self.listWidth)
-                    Rectangle().fill(GitHubBoardStyle.divider).frame(width: 1)
+                    Rectangle().fill(GitHubPanelStyle.divider).frame(width: 1)
                     detail(back: nil)
                 }
             } else if model.selected != nil {
@@ -36,7 +35,7 @@ struct GitHubInboxView: View {
             }
         }
         .background { keys }
-        .background(GitHubBoardStyle.background)
+        .background(GitHubPanelStyle.background)
         .task(id: model.service.user?["login"].text) { await inbox.activate() }
         .task(id: inbox.access == .granted) { if inbox.access == .granted { await inbox.follow() } }
         .task(id: model.selected?.id) { await model.openSelection() }
@@ -76,11 +75,11 @@ struct GitHubInboxView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            GitHubPanelTabs(tab: $tab)
+            Text(GHL("Inbox")).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
-            GitHubBoardAccount(service: model.service, namesAccount: false, reconnect: reconnect)
+            GitHubAccountMenu(service: model.service, reconnect: reconnect)
         }
-        .padding(.horizontal, 14).frame(height: 56)
+        .padding(.leading, 16).padding(.trailing, 14).frame(height: 52)
     }
 
     private var list: some View {
@@ -92,7 +91,7 @@ struct GitHubInboxView: View {
             }
             .padding(.leading, 14).padding(.trailing, 10)
             filters.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 8)
-            Rectangle().fill(GitHubBoardStyle.divider).frame(height: 1)
+            Rectangle().fill(GitHubPanelStyle.divider).frame(height: 1)
             notices
             content
         }
@@ -111,8 +110,8 @@ struct GitHubInboxView: View {
         }
         .font(.system(size: 12.5))
         .padding(.horizontal, 10).frame(height: 30)
-        .background(GitHubBoardStyle.control, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(GitHubBoardStyle.controlBorder))
+        .background(GitHubPanelStyle.control, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(GitHubPanelStyle.controlBorder))
     }
 
     private var menu: some View {
@@ -149,7 +148,7 @@ struct GitHubInboxView: View {
                     .frame(maxWidth: .infinity).frame(height: 24)
                     .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: 6).fill(GitHubBoardStyle.selectedSegment)
+                            RoundedRectangle(cornerRadius: 6).fill(GitHubPanelStyle.selectedSegment)
                                 .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                         }
                     }
@@ -164,7 +163,7 @@ struct GitHubInboxView: View {
             }
         }
         .padding(3)
-        .background(GitHubBoardStyle.labelFill, in: RoundedRectangle(cornerRadius: 9))
+        .background(GitHubPanelStyle.labelFill, in: RoundedRectangle(cornerRadius: 9))
     }
 
     // MARK: Notices
@@ -176,6 +175,13 @@ struct GitHubInboxView: View {
                 Text(error).lineLimit(3).textSelection(.enabled)
                 Spacer(minLength: 4)
                 Button(GHL("Retry")) { Task { await inbox.refresh() } }.buttonStyle(.borderless)
+            }
+        } else if let error = model.service.error {
+            notice {
+                Image(systemName: "exclamationmark.triangle")
+                Text(error).lineLimit(3).textSelection(.enabled)
+                Spacer(minLength: 4)
+                Button(GHL("Close")) { model.service.dismissError() }.buttonStyle(.borderless)
             }
         }
         if let clearing = inbox.clearing {
@@ -202,7 +208,7 @@ struct GitHubInboxView: View {
         HStack(spacing: 8, content: content)
             .font(.system(size: 12)).foregroundStyle(.secondary)
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(GitHubBoardStyle.labelFill.opacity(0.6))
+            .background(GitHubPanelStyle.labelFill.opacity(0.6))
     }
 
     @ViewBuilder private var content: some View {
@@ -232,7 +238,7 @@ struct GitHubInboxView: View {
                 Text(GHL("J and K move, E marks as done, S pins, M mutes.")).font(.system(size: 12)).foregroundStyle(.tertiary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(GitHubBoardStyle.drawer)
+            .background(GitHubPanelStyle.detail)
             .contentShape(Rectangle())
             .onTapGesture { keysFocused = true }
         }

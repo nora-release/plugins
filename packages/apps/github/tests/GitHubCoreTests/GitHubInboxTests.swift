@@ -206,6 +206,16 @@ struct GitHubInboxTests {
         #expect(model.inbox.cleared.allSatisfy { $0.rule == .finished })
     }
 
+    @Test("A pull request merged here is shown as merged at once")
+    func merged() async {
+        let model = await signedIn(InboxHost(connection: "ghp_main"))
+        await model.inbox.activate()
+        #expect(model.inbox.noise.isEmpty)
+        model.inbox.markMerged(repository: "Org/Repo", number: 2)
+        #expect(model.inbox.states["org/repo#2"] == GitHubThreadState(status: .merged, author: "mia"))
+        #expect(model.inbox.noise == ["2": .finished])
+    }
+
     @Test("Clearing stops where GitHub's limit is reached, and keeps the rest")
     func rateLimit() async {
         let host = InboxHost(connection: "ghp_main")
@@ -364,7 +374,6 @@ actor InboxHost {
         paths.append(url.path)
         switch url.path {
         case "/user": return try answer(.object(["login": .string(token == "ghp_other" ? "someone" : "me")]))
-        case "/search/issues": return try answer(.object(["total_count": .number(0), "incomplete_results": .bool(false), "items": .array([])]))
         case "/graphql": return try answer(.object(["data": threads(asked: parameters["body"].text)]))
         case "/notifications": return try list(url, token: token, since: parameters["headers"]["If-Modified-Since"].string)
         default: return try change(url.path, method: parameters["method"].text)

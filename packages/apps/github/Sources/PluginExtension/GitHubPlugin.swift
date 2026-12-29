@@ -98,7 +98,7 @@ private final class GitHubPanelRuntime {
                 actions.append(NoraPluginPanelAction(id: "merge", title: GitHubLocalization.text("Merge"), systemImage: "arrow.triangle.merge", isEnabled: !model.isMerging, iconSVG: GitHubNativeIcon.mergeSVG))
             }
         }
-        actions.append(NoraPluginPanelAction(id: "refresh", title: GitHubLocalization.text("Refresh"), systemImage: "arrow.clockwise", isEnabled: !model.isLoadingDetail && !model.isLoadingFeed))
+        actions.append(NoraPluginPanelAction(id: "refresh", title: GitHubLocalization.text("Refresh"), systemImage: "arrow.clockwise", isEnabled: !model.isLoadingDetail))
         do {
             try await host.present(NoraPluginPanelPresentation(panelID: Self.panelID, title: item?["title"].string,
                 number: item?["number"].int, status: status, hasSidebar: false, actions: actions))

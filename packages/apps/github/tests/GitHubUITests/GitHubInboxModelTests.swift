@@ -13,6 +13,11 @@ struct GitHubInboxModelTests {
         #expect(groups.map { $0.notifications.map(\.id) } == [["1"], ["4", "2"], ["3"]])
     }
 
+    @Test func aRepositoryShowsItsOwnersPicture() {
+        #expect(GitHubRepositoryOwnerAvatar(repository: "vue-hooks-form/vue-hooks-form").url?.absoluteString == "https://avatars.githubusercontent.com/vue-hooks-form?s=96")
+        #expect(GitHubRepositoryOwnerAvatar(repository: "bad owner/x").url == nil)
+    }
+
     @Test func filtersCountWithoutTheNoise() async {
         let model = await Self.model()
         #expect(model.counts[.all] == 4)
@@ -62,7 +67,6 @@ struct GitHubInboxModelTests {
             case "/user": #"{"login":"me"}"#
             case "/notifications": list
             case "/graphql": #"{"data":{}}"#
-            case "/search/issues": #"{"total_count":0,"incomplete_results":false,"items":[]}"#
             default: "[]"
             }
             let gone = path.hasPrefix("/notifications/threads/")

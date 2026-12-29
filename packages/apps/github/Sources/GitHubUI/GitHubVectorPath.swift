@@ -31,7 +31,7 @@ enum GitHubVectorPath {
         return unscaled.applying(transform)
     }
 
-    /// Path data parsed once and kept: icons are drawn on every card each time the board redraws.
+    /// Path data parsed once and kept: icons are drawn on every row each time the list redraws.
     private static let parsedPaths = Mutex<[String: Path]>([:])
 
     nonisolated static func parsed(_ data: String) -> Path {

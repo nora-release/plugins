@@ -44,9 +44,9 @@ private struct GitHubInboxGroupHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             if let repository = group.repository {
-                let column = GitHubBoardColumn(repository: repository, items: [])
-                GitHubRepositoryOwnerAvatar(column: column, size: 18)
-                (Text(column.owner + "/").foregroundStyle(.secondary).fontWeight(.regular) + Text(column.name))
+                let parts = repository.repositoryParts
+                GitHubRepositoryOwnerAvatar(repository: repository, size: 18)
+                (Text(parts.owner + "/").foregroundStyle(.secondary).fontWeight(.regular) + Text(parts.name))
                     .lineLimit(1).truncationMode(.middle)
             } else {
                 GitHubIcon(kind: .pin, size: 14).foregroundStyle(.secondary).frame(width: 18, height: 18)
@@ -95,7 +95,7 @@ struct GitHubInboxRow: View {
             .opacity(noise == nil ? 1 : 0.55)
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
-        .background(isSelected ? GitHubBoardStyle.selectedRow : hovering ? GitHubBoardStyle.labelFill.opacity(0.7) : .clear,
+        .background(isSelected ? GitHubPanelStyle.selectedRow : hovering ? GitHubPanelStyle.labelFill.opacity(0.7) : .clear,
                     in: RoundedRectangle(cornerRadius: 8))
         .overlay(alignment: .topTrailing) { buttons }
         .contentShape(RoundedRectangle(cornerRadius: 8))
@@ -118,7 +118,7 @@ struct GitHubInboxRow: View {
                 if hovering { GitHubInboxButton(icon: .done, title: GHL("Mark as Done"), action: done) }
             }
             .padding(2)
-            .background(hovering ? AnyShapeStyle(GitHubBoardStyle.card) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7))
+            .background(hovering ? AnyShapeStyle(GitHubPanelStyle.card) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7))
             .padding(4)
         }
     }
@@ -141,7 +141,7 @@ struct GitHubInboxRow: View {
         case .merged: .purple
         case .closed: .red
         case .draft: .secondary
-        case .open: GitHubBoardStyle.open
+        case .open: GitHubPanelStyle.open
         case nil: .secondary
         }
     }
@@ -164,7 +164,7 @@ struct GitHubInboxButton: View {
             GitHubIcon(kind: icon, size: 15)
                 .foregroundStyle(hovering ? .primary : .secondary)
                 .frame(width: 26, height: 24)
-                .background(hovering ? GitHubBoardStyle.labelFill : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .background(hovering ? GitHubPanelStyle.labelFill : .clear, in: RoundedRectangle(cornerRadius: 6))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -53,12 +53,11 @@ struct GitHubInboxKeysTests {
 
     private struct InboxPage: View {
         let model: GitHubInboxModel
-        @State private var tab = GitHubPanelTab.inbox
         @State private var drafts: [String: String] = [:]
         @FocusState private var searchFocused: Bool
 
         var body: some View {
-            GitHubInboxView(model: model, tab: $tab, drafts: $drafts, searchFocused: $searchFocused, reconnect: {})
+            GitHubInboxView(model: model, drafts: $drafts, searchFocused: $searchFocused, reconnect: {})
         }
     }
 }

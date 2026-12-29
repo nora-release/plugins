@@ -2,7 +2,6 @@ import Foundation
 
 public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
     case invalidCredential
-    case searchScopeTooLarge
     case invalidRepository
     case invalidPage
     case unauthenticated
@@ -22,8 +21,6 @@ public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
         switch self {
         case .invalidCredential:
             GHC("Enter a valid GitHub token.")
-        case .searchScopeTooLarge:
-            GHC("Your repository scope is too large for one GitHub search. Select a specific repository.")
         case .invalidRepository:
             GHC("Choose a repository in owner/name format.")
         case .invalidPage:

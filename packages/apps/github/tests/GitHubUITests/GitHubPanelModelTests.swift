@@ -19,14 +19,24 @@ struct GitHubPanelModelTests {
         inbox.sidebar.isAvailable = true
         inbox.sidebar.isVisible = false
         #expect(await panel.service.performPanelAction("focusSearch"))
-        #expect(inbox.sidebar.isVisible && inbox.searchRequests == 0)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(inbox.searchRequests == 1)
+        #expect(inbox.sidebar.isVisible)
+        try await waitForSearch(1, in: inbox)
+
+        inbox.sidebar.isVisible = false
+        inbox.focusSearch()
+        #expect(inbox.sidebar.isVisible && inbox.searchRequests == 1, "The keyboard waits for the list to open")
+        try await waitForSearch(2, in: inbox)
 
         inbox.sidebar.isAvailable = false
         inbox.selection = "1"
         inbox.focusSearch()
         #expect(inbox.selection == nil)
+    }
+
+    /// However long a busy machine takes to get there.
+    private func waitForSearch(_ count: Int, in inbox: GitHubInboxModel) async throws {
+        for _ in 0 ..< 1000 where inbox.searchRequests < count { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(inbox.searchRequests == count)
     }
 
     @Test func aFoldedRepositoryOpensForItsSelection() async throws {

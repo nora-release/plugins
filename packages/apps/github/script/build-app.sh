@@ -22,7 +22,6 @@ trap 'rm -rf "$plugin_staging"' EXIT
 
 python3 - "$plugin_root" "$plugin_binaries" "$plugin_staging" <<'PY'
 import json
-import os
 import pathlib
 import plistlib
 import re
@@ -32,9 +31,6 @@ import sys
 root, binaries, staging = map(pathlib.Path, sys.argv[1:])
 manifest_path = root / 'nora-plugin.json'
 manifest = json.loads(manifest_path.read_text())
-client_id = os.environ.get('NORA_GITHUB_CLIENT_ID', 'Iv23liPZy7EARoSnYoYy').strip()
-if client_id and not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', client_id):
-    raise SystemExit('NORA_GITHUB_CLIENT_ID must be a public GitHub App Client ID.')
 app = staging / 'NoraGitHub.app'
 extension = app / 'Contents/Extensions/NativePlugin.appex'
 common = {
@@ -46,8 +42,6 @@ common = {
     'CFBundleDisplayName': manifest['name'],
     'LSMinimumSystemVersion': '15.0',
 }
-if client_id:
-    common['NoraGitHubClientID'] = client_id
 for bundle, product, identifier, attributes in (
     (app, 'PluginHost', manifest['id'], {
         'CFBundlePackageType': 'APPL',

@@ -24,7 +24,7 @@ extension GitHubAPI {
         do {
             result = try await request(path: path, expectedStatuses: [200, 304], headers: modifiedSince.map { ["If-Modified-Since": $0] } ?? [:])
         } catch GitHubAPIError.forbidden, GitHubAPIError.notFound {
-            // Only GitHub knows: how a token starts does not tell what it may read.
+            // GitHub shows them to an OAuth app and to a classic token with the scope for them, and to no other token.
             throw GitHubAPIError.notificationsNotConnected
         }
         if result.status == 304 { return nil }

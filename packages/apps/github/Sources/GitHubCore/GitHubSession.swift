@@ -1,11 +1,8 @@
 import Foundation
 
 public struct GitHubSession: Sendable {
-    /// Nora's OAuth app. It is set to give sign-ins that do not expire: GitHub shows notifications to those only.
-    public static var clientID: String {
-        let bundled = Bundle.main.object(forInfoDictionaryKey: "NoraGitHubClientID") as? String
-        return bundled?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Ov23lin2fEOtvV6aoRgd"
-    }
+    /// Nora's OAuth app, which is public, not a secret.
+    public static let clientID = "Ov23lin2fEOtvV6aoRgd"
     private let store: any GitHubCredentialStore
     private let transport: any GitHubHTTPTransport
     private let coordinator: GitHubCredentialCoordinator
@@ -73,8 +70,4 @@ public actor GitHubCredentialCoordinator {
         guard epoch == current else { throw CancellationError() }
         return refreshed
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

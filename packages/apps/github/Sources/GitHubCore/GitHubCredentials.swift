@@ -35,7 +35,7 @@ public struct GitHubCredentials: Codable, Sendable, Equatable, CustomStringConve
         !token.isEmpty && token.utf8.count <= 4096 && token.utf8.allSatisfy { (33...126).contains($0) }
     }
     /// Whether the account signed in through Nora in the browser, rather than with a token of the person's own.
-    /// One that expires is renewed, whatever it starts with: GitHub gives an OAuth app `ghu_` tokens too then.
+    /// Only such a sign-in is ever renewed.
     public var isBrowserSignIn: Bool { refreshToken != nil || token.hasPrefix("gho_") }
     public var isValid: Bool {
         Self.isValidToken(token) && (refreshToken.map(Self.isValidToken) ?? true)

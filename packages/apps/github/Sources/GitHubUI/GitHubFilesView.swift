@@ -60,7 +60,7 @@ struct GitHubFilesView: View {
                         .accessibilityAddTraits(.isHeader)
                     ForEach(folder.files, id: \.self, content: row)
                 }
-                if service.sections[.files]?.loading == true { GitHubSkeleton(rows: 5, sidebar: true) }
+                if service.sections[.files]?.loading == true { GitHubSkeletonRows(rows: 5, height: 30).padding(.horizontal, 8) }
                 GitHubSectionError(service: service, section: .files)
             }
             .padding(.leading, 16).padding(.trailing, 8).padding(.bottom, 16)
@@ -84,7 +84,7 @@ struct GitHubFilesView: View {
                 fileHeader(file)
                 Divider()
                 if loadingPatch {
-                    GitHubSkeleton(rows: 2)
+                    Skeleton(type: .text, lines: 6).padding(16)
                 } else if let patchError {
                     GitHubFailure(message: patchError).padding(16)
                 } else if displayPatch(file).isEmpty {
@@ -99,7 +99,7 @@ struct GitHubFilesView: View {
             .padding(.leading, 16).padding(.trailing, 24).padding(.vertical, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else if service.sections[.files]?.loading == true {
-            GitHubSkeleton(rows: 3)
+            Skeleton(type: .text, lines: 6).padding(24)
         } else {
             Empty(GHL("No changed files."), icon: GitHubIcons.files).frame(maxWidth: .infinity, maxHeight: .infinity)
         }

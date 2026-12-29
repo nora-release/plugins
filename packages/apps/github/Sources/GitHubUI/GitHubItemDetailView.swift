@@ -165,14 +165,13 @@ struct GitHubItemDetailView: View {
     private var commitList: some View {
         ScrollArea {
             LazyVStack(spacing: 0) {
-                if service.sections[.commits]?.loading == true && service.sections[.commits]?.items.isEmpty != false { GitHubSkeleton(rows: 5) }
+                if service.sections[.commits]?.loading == true && service.sections[.commits]?.items.isEmpty != false {
+                    GitHubSkeletonRows(rows: 5, icon: 25, height: 54, spacing: 10).padding(.horizontal, 14)
+                }
                 ForEach(service.sections[.commits]?.items ?? [], id: \.id) { value in
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(spacing: 10) {
                         GitHubAvatar(person: value.person, size: 25)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(value.commitTitle).font(.app(size: 13, weight: .medium)).textSelection(.enabled)
-                            Text(value.person.login).font(.app(size: 11)).foregroundStyle(.textSecondary)
-                        }
+                        Text(value.commitTitle).font(.app(size: 13, weight: .medium)).textSelection(.enabled)
                         Spacer(minLength: 12)
                         Text(value.shortSHA).font(.app(size: 11, design: .monospaced)).foregroundStyle(.textSecondary)
                         GitHubDate(date: value.eventDate)

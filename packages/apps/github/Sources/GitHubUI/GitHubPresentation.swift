@@ -106,6 +106,28 @@ struct GitHubChangeCount: View {
 }
 
 /// Rows still to come: comments, or with `sidebar` a list's.
+/// Placeholders for rows of one line, an icon or a picture and a name, as high as the rows they stand in for.
+struct GitHubSkeletonRows: View {
+    var rows = 3
+    var icon: CGFloat = 16
+    let height: CGFloat
+    var spacing: CGFloat = 8
+    private static let names: [CGFloat] = [0.34, 0.22, 0.42, 0.28, 0.37]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0 ..< rows, id: \.self) { index in
+                HStack(spacing: spacing) {
+                    SkeletonAvatar(size: icon, shape: .circle)
+                    Skeleton(width: .fraction(Self.names[index % Self.names.count]), height: 10, radius: 5)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
+            }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(GHL("Loading GitHub content"))
+    }
+}
+
 struct GitHubSkeleton: View {
     var rows = 6
     var sidebar = false

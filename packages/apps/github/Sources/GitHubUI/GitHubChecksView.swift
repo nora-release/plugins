@@ -12,7 +12,9 @@ struct GitHubChecksView: View {
     var body: some View {
         ScrollArea {
             LazyVStack(alignment: .leading, spacing: 14) {
-                if checks.isEmpty, workflows.isEmpty, service.sections[.checks]?.loading == true { GitHubSkeleton(rows: 4, inset: 0) }
+                if checks.isEmpty, workflows.isEmpty, service.sections[.checks]?.loading == true {
+                    GitHubSkeletonRows(rows: 4, height: 46, spacing: 9).padding(.horizontal, 16).githubOutline()
+                }
                 ForEach(workflows, id: \.id) { run in GitHubWorkflowView(service: service, run: run) }
                 if !checks.isEmpty {
                     caption(GHL("Checks"))
@@ -83,15 +85,14 @@ private struct GitHubWorkflowView: View {
     let service: GitHubService
     let run: GitHubValue
     @State private var open: [String] = []
-    @State private var jobs: [GitHubValue] = []
-    @State private var loading = false
+    @State private var jobs: [GitHubValue]?
     @State private var error: String?
 
     private var id: Int { run["id"].int ?? 0 }
 
     var body: some View {
         Accordion(items: [AccordionItemType(key: "jobs", alwaysShowAction: true) {
-            jobList
+            GitHubJobList(jobs: jobs, error: error)
         } title: {
             HStack(spacing: 9) {
                 GitHubCheckState(value: run)
@@ -105,10 +106,9 @@ private struct GitHubWorkflowView: View {
         }], value: $open, variant: .outlined)
         .task(id: open.isEmpty) {
             guard !open.isEmpty else { return }
-            loading = true; error = nil
+            error = nil
             do { jobs = try await service.workflowJobs(id: id) }
             catch { self.error = error.localizedDescription }
-            loading = false
         }
     }
 
@@ -124,11 +124,19 @@ private struct GitHubWorkflowView: View {
             }
         }
     }
+}
 
-    private var jobList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if loading, jobs.isEmpty { GitHubSkeleton(rows: 2, sidebar: true, inset: 0) }
-            Accordion(items: jobs.map { job in
+/// The jobs of a workflow run, each opening to its steps.
+struct GitHubJobList: View {
+    /// Nil until they are read.
+    let jobs: [GitHubValue]?
+    var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Where a job's state and name come to stand, after the chevron.
+            if jobs == nil, error == nil { GitHubSkeletonRows(height: 38).padding(.leading, 24) }
+            Accordion(items: (jobs ?? []).map { job in
                 AccordionItemType(key: job.id) {
                     ForEach(Array(job["steps"].array.enumerated()), id: \.offset) { _, step in
                         HStack(spacing: 8) {
@@ -145,7 +153,7 @@ private struct GitHubWorkflowView: View {
                     }
                 }
             })
-            if let error { GitHubFailure(message: error) }
+            if let error { GitHubFailure(message: error).padding(.top, 8) }
         }
     }
 }

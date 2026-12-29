@@ -50,7 +50,11 @@ struct GitHubBoardTests {
         let service = GitHubService()
         service.user = .object(["id": .number(1), "login": .string("board-test")])
         service.items = [item("acme/web", 1), item("acme/api", 2, pullRequest: true), item("acme/web", 3)]
-        let host = NSHostingView(rootView: GitHubPanel(service: service))
+        let suite = "github-board-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(GitHubPanelTab.board.rawValue, forKey: "panel.tab")
+        let host = NSHostingView(rootView: GitHubPanel(service: service, defaults: defaults))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }

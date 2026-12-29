@@ -32,6 +32,8 @@ public final class GitHubService {
     public private(set) var images: GitHubImages?
     public var onPresentationChange: (@MainActor () async -> Void)?
     public var onUIAction: (@MainActor (String) -> Bool)?
+    /// The account's unread notifications.
+    public let inbox: GitHubInbox
     @ObservationIgnored private let credentialCoordinator: GitHubCredentialCoordinator
     @ObservationIgnored private var host: GitHubHostRequest?
     @ObservationIgnored private var session: GitHubSession?
@@ -46,9 +48,16 @@ public final class GitHubService {
     @ObservationIgnored private var managedRepositories: [String]?
     @ObservationIgnored private var loginTask: Task<Void, Never>?
 
-    public init(credentialCoordinator: GitHubCredentialCoordinator = GitHubCredentialCoordinator()) { self.credentialCoordinator = credentialCoordinator }
-    public init(request: @escaping GitHubHostRequest, credentialCoordinator: GitHubCredentialCoordinator = GitHubCredentialCoordinator()) {
+    public init(credentialCoordinator: GitHubCredentialCoordinator = GitHubCredentialCoordinator()) {
         self.credentialCoordinator = credentialCoordinator
+        inbox = GitHubInbox()
+    }
+    public convenience init(request: @escaping GitHubHostRequest, credentialCoordinator: GitHubCredentialCoordinator = GitHubCredentialCoordinator()) {
+        self.init(request: request, inbox: GitHubInbox(), credentialCoordinator: credentialCoordinator)
+    }
+    init(request: @escaping GitHubHostRequest, inbox: GitHubInbox, credentialCoordinator: GitHubCredentialCoordinator = GitHubCredentialCoordinator()) {
+        self.credentialCoordinator = credentialCoordinator
+        self.inbox = inbox
         configure(request: request)
     }
     public func configure(request: @escaping GitHubHostRequest) {
@@ -62,7 +71,10 @@ public final class GitHubService {
         }
         let transport = GitHubHostTransport(request: forwarding)
         self.transport = transport
-        session = GitHubSession(store: GitHubHostCredentialStore(request: forwarding), transport: transport, coordinator: credentialCoordinator)
+        let session = GitHubSession(store: GitHubHostCredentialStore(request: forwarding), transport: transport, coordinator: credentialCoordinator)
+        self.session = session
+        inbox.configure(account: .init(login: { [weak self] in self?.user?["login"].string }, credentials: { try await session.activeCredentials() }),
+                        store: GitHubHostCredentialStore(request: forwarding, key: "notifications"), transport: transport)
     }
     public func activate() async {
         isReady = true
@@ -117,6 +129,8 @@ public final class GitHubService {
             let value = try await GitHubAPI(token: credentials.token, transport: transport).currentUser()
             try validateUser(value)
             guard epoch == expectedEpoch else { return }
+            // The inbox's token belongs to the account that is leaving.
+            if let login = user?["login"].string, login.caseInsensitiveCompare(value["login"].text) != .orderedSame { await inbox.disconnect() }
             try await session.replace(credentials)
             guard epoch == expectedEpoch else { return }
             closeDetails(); items = []; repositories = []; moreFeed = false
@@ -129,10 +143,12 @@ public final class GitHubService {
         user = nil; items = []; repositories = []; moreFeed = false; feedNotice = nil; managedRepositories = nil; nextFeedPages = [:]
         deviceAuthorization = nil; isConnecting = false; isLoadingFeed = false
         closeDetails()
+        await inbox.disconnect()
         do { try await session?.replace(nil) } catch { self.error = error.localizedDescription }
         await present()
     }
     public func apiForCommands() async throws -> GitHubAPI { try await api() }
+    public func inboxAPIForCommands() async throws -> GitHubAPI { try await inbox.api() }
     public func refresh() async {
         if let item = selectedItem { await selectItem(item) }
         else { managedRepositories = nil; await refreshFeed() }
@@ -219,15 +235,22 @@ public final class GitHubService {
         cachedDiff = nil; detailRevision += 1; selectedItem = nil; detail = nil; sections = [:]; detailError = nil
         isLoadingDetail = false; mergeProposal = nil; mergeError = nil; commentError = nil; commentNotice = nil
     }
+    /// Closes the details and tells Nora's toolbar.
+    public func dismissDetails() async {
+        guard selectedItem != nil else { return }
+        closeDetails(); await present()
+    }
     @discardableResult
     public func performPanelAction(_ action: String) async -> Bool {
         switch action {
-        case "refresh": await refresh(); return true
+        case "refresh":
+            if onUIAction?(action) != true { await refresh() }
+            return true
         case "handoff": guard detail != nil else { return false }; await handToNora(); return true
         case "closeDetails":
             if onUIAction?(action) == true { return true }
             guard selectedItem != nil else { return false }
-            closeDetails(); await present(); return true
+            await dismissDetails(); return true
         default: return onUIAction?(action) ?? false
         }
     }

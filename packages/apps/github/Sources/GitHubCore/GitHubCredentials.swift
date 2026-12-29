@@ -34,6 +34,11 @@ public struct GitHubCredentials: Codable, Sendable, Equatable, CustomStringConve
     public static func isValidToken(_ token: String) -> Bool {
         !token.isEmpty && token.utf8.count <= 4096 && token.utf8.allSatisfy { (33...126).contains($0) }
     }
+    /// Whether GitHub lets this kind of token read notifications: a classic personal access token or an
+    /// OAuth app's. A GitHub App's sign-in and a fine-grained token are always refused.
+    public var canReadNotifications: Bool {
+        token.hasPrefix("ghp_") || token.hasPrefix("gho_") || (token.utf8.count == 40 && token.allSatisfy(\.isHexDigit))
+    }
     public var isValid: Bool {
         Self.isValidToken(token) && (refreshToken.map(Self.isValidToken) ?? true)
             && (expiresAt?.timeIntervalSinceReferenceDate.isFinite ?? true)
@@ -50,9 +55,11 @@ public protocol GitHubCredentialStore: Sendable {
 
 public struct GitHubHostCredentialStore: GitHubCredentialStore {
     private let request: GitHubHostRequest
-    public init(request: @escaping GitHubHostRequest) { self.request = request }
+    private let key: String
+    /// `connection` holds the account's sign-in and `notifications` the token the inbox reads with.
+    public init(request: @escaping GitHubHostRequest, key: String = "connection") { self.request = request; self.key = key }
     public func load() async throws -> GitHubCredentials? {
-        let value = try await request("credentials.get", .object(["key": .string("connection")]))
+        let value = try await request("credentials.get", .object(["key": .string(key)]))
         guard !value.isNull else { return nil }
         guard let text = value.string, text.utf8.count <= 16_384,
               let saved = try? JSONDecoder().decode(GitHubCredentials.self, from: Data(text.utf8)), saved.isValid else {
@@ -63,7 +70,7 @@ public struct GitHubHostCredentialStore: GitHubCredentialStore {
     public func save(_ credentials: GitHubCredentials) async throws {
         guard credentials.isValid else { throw GitHubAPIError.invalidCredential }
         let text = String(decoding: try JSONEncoder().encode(credentials), as: UTF8.self)
-        _ = try await request("credentials.set", .object(["key": .string("connection"), "value": .string(text)]))
+        _ = try await request("credentials.set", .object(["key": .string(key), "value": .string(text)]))
     }
-    public func remove() async throws { _ = try await request("credentials.delete", .object(["key": .string("connection")])) }
+    public func remove() async throws { _ = try await request("credentials.delete", .object(["key": .string(key)])) }
 }

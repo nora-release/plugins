@@ -10,6 +10,8 @@ import SwiftUI
 final class GitHubPlugin: NSObject, AppExtension {
     private let credentialCoordinator: GitHubCredentialCoordinator
     private let commands: GitHubService
+    /// The panel's own model, once there is one: told what the agent does to the inbox it shows.
+    private let panel = GitHubPanelReference()
     override required init() {
         let coordinator = GitHubCredentialCoordinator()
         credentialCoordinator = coordinator
@@ -18,16 +20,17 @@ final class GitHubPlugin: NSObject, AppExtension {
     }
 
     var configuration: AppExtensionSceneConfiguration {
-        let commands = commands
+        let commands = commands, panel = panel
         let commandService = NoraPluginService { request, host in
             await Self.configure(commands, host: host)
-            return try await Self.invokeCommand(request, model: commands)
+            return try await Self.invokeCommand(request, model: commands, panel: panel)
         }
         return AppExtensionSceneConfiguration(self.makePanelScene(), configuration: commandService)
     }
 
     private func makePanelScene() -> PrimitiveAppExtensionScene {
         let runtime = GitHubPanelRuntime(credentialCoordinator: credentialCoordinator)
+        panel.model = runtime.model
         let service = NoraPluginService(handler: { request, _ in
             guard request.method == NoraPluginPanelPresentation.actionMethod else { return NoraPluginResponse(error: "Unsupported GitHub panel request.") }
             let action = try request.parameters(as: NoraPluginPanelActionInvocation.self)
@@ -48,12 +51,18 @@ final class GitHubPlugin: NSObject, AppExtension {
         }
     }
 
-    private static func invokeCommand(_ request: NoraPluginRequest, model: GitHubService) async throws -> NoraPluginResponse {
+    private static func invokeCommand(_ request: NoraPluginRequest, model: GitHubService, panel: GitHubPanelReference) async throws -> NoraPluginResponse {
         guard request.method == "commands.execute" else { return NoraPluginResponse(error: "Unsupported GitHub plugin request.") }
         let input = try request.parameters(as: CommandInput.self)
-        let commands = GitHubCommands(api: try await model.apiForCommands())
+        let inbox = GitHubCommandInbox(api: { try await model.inboxAPIForCommands() }, onDone: { ids in await panel.model?.inbox.forget(ids) })
+        let commands = GitHubCommands(api: try await model.apiForCommands(), inbox: inbox)
         return try NoraPluginResponse(result: await commands.execute(commandID: input.commandID, arguments: input.arguments))
     }
+}
+
+@MainActor
+private final class GitHubPanelReference {
+    weak var model: GitHubService?
 }
 
 @MainActor

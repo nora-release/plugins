@@ -7,7 +7,7 @@
     "skills/github"
   ],
   "version": "0.16.0",
-  "summary": "Connect GitHub to follow issues and pull requests on a native board, and let the agent read, comment, review, open and merge as your connected account.",
+  "summary": "Connect GitHub to triage notifications in an inbox and follow issues and pull requests on a native board, and let the agent read, comment, review, open and merge as your connected account.",
   "publisher": "Nora",
   "apiVersion": 1,
   "permissions": [
@@ -82,6 +82,13 @@
       "readOnly": true
     },
     {
+      "id": "com.nora.github.listNotifications",
+      "title": "List GitHub Notifications",
+      "description": "List one page of the user's unread GitHub notifications, newest first: what each is about, why it was sent, and how its issue or pull request stands. `noise` names why one is likely not worth reading: checks, finished, dependencyBots, pushes or olderReleases. Needs the inbox to be connected in the GitHub panel.",
+      "inputSchemaJSON": "{\"type\":\"object\",\"properties\":{\"participating\":{\"type\":\"boolean\",\"description\":\"Only what the user takes part in or is mentioned in.\"},\"page\":{\"type\":\"integer\",\"minimum\":1}}}",
+      "readOnly": true
+    },
+    {
       "id": "com.nora.github.comment",
       "title": "Comment On GitHub",
       "description": "Post a comment on an issue or a pull request. Acts as the GitHub account the user connected in the GitHub panel.",
@@ -121,6 +128,13 @@
       "title": "Merge GitHub Pull Request",
       "description": "Merge a pull request. `sha` is the head commit read from the pull request; GitHub refuses the merge if the pull request has moved since. Acts as the GitHub account the user connected in the GitHub panel.",
       "inputSchemaJSON": "{\"type\":\"object\",\"properties\":{\"repository\":{\"type\":\"string\",\"description\":\"The repository as owner/name.\"},\"number\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"The pull request number.\"},\"method\":{\"enum\":[\"merge\",\"squash\",\"rebase\"]},\"sha\":{\"type\":\"string\",\"description\":\"The pull request's full head commit SHA.\"}},\"required\":[\"repository\",\"number\",\"method\",\"sha\"]}",
+      "readOnly": false
+    },
+    {
+      "id": "com.nora.github.markNotificationsDone",
+      "title": "Mark GitHub Notifications Done",
+      "description": "Take up to 30 notifications off the user's GitHub inbox, by the ids List GitHub Notifications gave. This cannot be undone. `stopped` says why some were left when GitHub refused.",
+      "inputSchemaJSON": "{\"type\":\"object\",\"properties\":{\"ids\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,\"maxItems\":30,\"description\":\"Notification ids.\"}},\"required\":[\"ids\"]}",
       "readOnly": false
     }
   ],

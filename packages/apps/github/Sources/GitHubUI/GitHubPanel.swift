@@ -7,6 +7,8 @@ public struct GitHubPanel: View {
     @State private var showsMerge = false
     @State private var commentDrafts: [String: String] = [:]
     @State private var filter = GitHubBoardFilter.all
+    @AppStorage private var tab: GitHubPanelTab
+    @State private var inbox: GitHubInboxModel
     /// The item the drawer shows. The drawer opens and closes with it, animated, ahead of the service:
     /// nothing else changes while it slides. The service loads the details once the drawer is in place,
     /// and forgets them once it has gone.
@@ -18,15 +20,23 @@ public struct GitHubPanel: View {
     @FocusState private var searchFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(service: GitHubService) { self.service = service }
+    public init(service: GitHubService) { self.init(service: service, defaults: .standard) }
+
+    init(service: GitHubService, defaults: UserDefaults) {
+        self.service = service
+        _tab = AppStorage(wrappedValue: .inbox, "panel.tab", store: defaults)
+        _inbox = State(initialValue: GitHubInboxModel(service: service))
+    }
 
     public var body: some View {
         Group {
             if service.user == nil { connection }
-            else {
+            else if tab == .inbox {
+                GitHubInboxView(model: inbox, tab: $tab, drafts: $commentDrafts, searchFocused: $searchFocused, reconnect: { showsConnection = true })
+            } else {
                 ZStack(alignment: .trailing) {
                     GitHubBoardView(service: service, filter: $filter, searchFocused: $searchFocused,
-                                    selectedKey: drawerItem?.itemKey,
+                                    selectedKey: drawerItem?.itemKey, tab: $tab,
                                     reconnect: { showsConnection = true }, open: open, handOff: handOff)
                     if let item = drawerItem {
                         GitHubBoardStyle.scrim
@@ -49,18 +59,25 @@ public struct GitHubPanel: View {
                 switch action {
                 case "focusSearch": searchFocused = true; return true
                 case "merge": showsMerge = true; return true
+                case "refresh":
+                    guard tab == .inbox else { return false }
+                    Task { await refreshInbox() }
+                    return true
                 case "closeDetails":
                     if showsMerge {
                         if !service.isMerging { service.cancelMerge(); showsMerge = false }
                         return true
                     }
                     if showsConnection { showsConnection = false; return true }
+                    if tab == .inbox, inbox.sheet != nil { inbox.sheet = nil; return true }
+                    if tab == .inbox, inbox.selection != nil { inbox.selection = nil; return true }
                     return false
                 default: return false
                 }
             }
         }
         .onDisappear { service.onUIAction = nil }
+        .onChange(of: tab) { leaveTab() }
         .onChange(of: service.user?["login"].text) { old, new in
             if old != new { commentDrafts.removeAll() }
         }
@@ -72,6 +89,19 @@ public struct GitHubPanel: View {
             return .handled
         })
         .accessibilityIdentifier("github.panel")
+    }
+
+    /// Each page opens its own details, so the ones of the page left behind close.
+    private func leaveTab() {
+        detailLoad?.cancel(); detailLoad = nil
+        drawerItem = nil; inbox.selection = nil
+        Task { await service.dismissDetails() }
+    }
+
+    private func refreshInbox() async {
+        async let list: Void = service.inbox.refresh()
+        if let item = service.selectedItem { await service.selectItem(item) }
+        await list
     }
 
     private func drawer(_ item: GitHubValue) -> some View {
@@ -175,7 +205,7 @@ public struct GitHubPanel: View {
 }
 
 /// What the drawer shows while it slides in: the card's title and state, then rows to come.
-private struct GitHubDrawerPlaceholder: View {
+struct GitHubDrawerPlaceholder: View {
     let item: GitHubValue
 
     var body: some View {

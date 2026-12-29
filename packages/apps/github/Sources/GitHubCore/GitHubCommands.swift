@@ -3,7 +3,8 @@ import Foundation
 /// What the agent can do on GitHub through the plugin. Each case is a command in `nora-plugin.json`.
 public enum GitHubCommand: String, CaseIterable, Sendable {
     case listRepositories, listIssues, listPullRequests, getIssue, getPullRequest, getPullRequestDiff, get
-    case comment, createIssue, updateIssue, createPullRequest, reviewPullRequest, mergePullRequest
+    case listNotifications
+    case comment, createIssue, updateIssue, createPullRequest, reviewPullRequest, mergePullRequest, markNotificationsDone
 
     public static let prefix = "com.nora.github."
     public var id: String { Self.prefix + rawValue }
@@ -16,8 +17,8 @@ public enum GitHubCommand: String, CaseIterable, Sendable {
     /// Whether the command leaves GitHub as it found it.
     public var isReadOnly: Bool {
         switch self {
-        case .listRepositories, .listIssues, .listPullRequests, .getIssue, .getPullRequest, .getPullRequestDiff, .get: true
-        case .comment, .createIssue, .updateIssue, .createPullRequest, .reviewPullRequest, .mergePullRequest: false
+        case .listRepositories, .listIssues, .listPullRequests, .getIssue, .getPullRequest, .getPullRequestDiff, .get, .listNotifications: true
+        case .comment, .createIssue, .updateIssue, .createPullRequest, .reviewPullRequest, .mergePullRequest, .markNotificationsDone: false
         }
     }
 }
@@ -41,9 +42,10 @@ public struct GitHubCommands: Sendable {
     static let maximumResultBytes = 256 * 1024
     static let maximumDiffBytes = 128 * 1024
     static let shortenedMark = "\n… [shortened to fit]"
-    private let api: GitHubAPI
+    let api: GitHubAPI
+    let inbox: GitHubCommandInbox?
 
-    public init(api: GitHubAPI) { self.api = api }
+    public init(api: GitHubAPI, inbox: GitHubCommandInbox? = nil) { self.api = api; self.inbox = inbox }
 
     public func execute(commandID: String, arguments: GitHubValue) async throws -> GitHubValue {
         guard let command = GitHubCommand(id: commandID) else { throw GitHubCommandError.unknownCommand(commandID) }
@@ -62,6 +64,8 @@ public struct GitHubCommands: Sendable {
         case .getPullRequest: try await pullRequest(arguments)
         case .getPullRequestDiff: try await pullRequestDiff(arguments)
         case .get: try await api.request(path: arguments.apiPath()).data.compact()
+        case .listNotifications: try await listNotifications(arguments)
+        case .markNotificationsDone: try await markNotificationsDone(arguments)
         case .comment: try await comment(arguments)
         case .createIssue: try await createIssue(arguments)
         case .updateIssue: try await updateIssue(arguments)

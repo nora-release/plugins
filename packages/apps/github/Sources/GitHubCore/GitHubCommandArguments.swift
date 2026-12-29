@@ -69,6 +69,17 @@ struct GitHubCommandArguments {
         return .array(names.map(GitHubValue.string))
     }
 
+    /// The ids of notifications to act on, each once.
+    func notificationIDs(maximum: Int) throws -> [String] {
+        let ids = values["ids"].array.compactMap(\.string)
+        guard case .array(let rows) = values["ids"], !ids.isEmpty, ids.count == rows.count, ids.count <= maximum,
+              ids.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 32 && $0.utf8.allSatisfy { (48...57).contains($0) } }) else {
+            throw invalid("ids must be a list of 1 to \(maximum) notification ids.")
+        }
+        var seen = Set<String>()
+        return ids.filter { seen.insert($0).inserted }
+    }
+
     /// A path of GitHub's REST API. The request itself refuses any host but api.github.com.
     func apiPath() throws -> String {
         let path = values["path"].text

@@ -12,6 +12,7 @@ enum GitHubBoardStyle {
     static let controlBorder = GitHubPanelStyle.appearanceColor(dark: NSColor(white: 1, alpha: 0.07), light: NSColor(white: 0, alpha: 0.1))
     static let selectedSegment = GitHubPanelStyle.appearanceColor(dark: GitHubPanelStyle.rgb(0x3A3A3A), light: .white)
     static let labelFill = GitHubPanelStyle.appearanceColor(dark: GitHubPanelStyle.rgb(0x2E2E2E), light: GitHubPanelStyle.rgb(0xF0F0EF))
+    static let selectedRow = GitHubPanelStyle.appearanceColor(dark: GitHubPanelStyle.rgb(0x333333), light: GitHubPanelStyle.rgb(0xE9E9E7))
     static let divider = GitHubPanelStyle.appearanceColor(dark: NSColor(white: 1, alpha: 0.07), light: NSColor(white: 0, alpha: 0.08))
     static let drawer = GitHubPanelStyle.appearanceColor(dark: GitHubPanelStyle.rgb(0x1F1F1F), light: .white)
     static let scrim = GitHubPanelStyle.appearanceColor(dark: NSColor(white: 0, alpha: 0.35), light: NSColor(white: 0, alpha: 0.12))

@@ -6,6 +6,7 @@ public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
     case invalidRepository
     case invalidPage
     case unauthenticated
+    case notificationsNotConnected
     case forbidden
     case ssoAuthorizationRequired
     case rateLimited(retryAt: Date?)
@@ -29,6 +30,8 @@ public enum GitHubAPIError: Error, LocalizedError, Sendable, Equatable {
             GHC("The requested GitHub page is invalid.")
         case .unauthenticated:
             GHC("Your GitHub connection has expired. Connect again.")
+        case .notificationsNotConnected:
+            GHC("The inbox is not connected. Open Inbox in the GitHub panel and add a token.")
         case .forbidden:
             GHC("GitHub denied access. Check that your connection has read access to this repository.")
         case .ssoAuthorizationRequired:
@@ -61,7 +64,7 @@ public struct GitHubAPI: Sendable {
     public init(token: String, transport: any GitHubHTTPTransport) {
         self.token = token; self.transport = transport
     }
-    public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", decodeJSON: Bool = true) async throws -> GitHubResult {
+    public func request(path: String, method: String = "GET", body: GitHubValue? = nil, expectedStatuses: Set<Int> = [200], accept: String = "application/vnd.github+json", headers: [String: String] = [:], decodeJSON: Bool = true) async throws -> GitHubResult {
         try Task.checkCancellation()
         guard GitHubCredentials.isValidToken(token), path.hasPrefix("/"), !path.hasPrefix("//"),
               let url = URL(string: "https://api.github.com" + path), url.host == "api.github.com", url.user == nil, url.password == nil else {
@@ -72,6 +75,7 @@ public struct GitHubAPI: Sendable {
         request.setValue(accept, forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(Self.apiVersion, forHTTPHeaderField: "X-GitHub-Api-Version")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body {
             request.httpBody = try JSONEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

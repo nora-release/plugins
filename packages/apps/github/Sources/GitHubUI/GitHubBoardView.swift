@@ -8,6 +8,7 @@ struct GitHubBoardView: View {
     var searchFocused: FocusState<Bool>.Binding
     /// The card whose details are open.
     var selectedKey: String?
+    @Binding var tab: GitHubPanelTab
     let reconnect: () -> Void
     let open: (GitHubValue) -> Void
     let handOff: (GitHubValue) -> Void
@@ -34,6 +35,7 @@ struct GitHubBoardView: View {
 
     private var header: some View {
         HStack(spacing: 14) {
+            GitHubPanelTabs(tab: $tab)
             filters
             Spacer(minLength: 8)
             search
@@ -80,7 +82,7 @@ struct GitHubBoardView: View {
                 .accessibilityIdentifier("github.board.search")
         }
         .font(.system(size: 12.5))
-        .padding(.horizontal, 10).frame(width: 220, height: 30)
+        .padding(.horizontal, 10).frame(minWidth: 90, maxWidth: 220).frame(height: 30)
         .background(GitHubBoardStyle.control, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(GitHubBoardStyle.controlBorder))
     }
@@ -208,6 +210,8 @@ private struct GitHubBoardColumnView: View {
 /// a menu's label image becomes the native menu's image at the picture's own size.
 struct GitHubBoardAccount: View {
     let service: GitHubService
+    /// Off where there is only room for the picture.
+    var namesAccount = true
     let reconnect: () -> Void
 
     var body: some View {
@@ -221,13 +225,14 @@ struct GitHubBoardAccount: View {
                 Divider()
                 Button(GHL("Disconnect"), role: .destructive) { Task { await service.disconnect() } }
             } label: {
-                Text(service.user?.login ?? "GitHub")
+                Text(namesAccount ? service.user?.login ?? "GitHub" : "")
                     .font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                     .frame(minHeight: 28, maxHeight: 28)
                     .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
             .frame(height: 28)
+            .help(service.user?.login ?? "")
             .accessibilityLabel(GHL("Account"))
             .accessibilityIdentifier("github.board.account")
         }

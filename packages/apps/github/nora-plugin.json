@@ -6,7 +6,7 @@
   "skills": [
     "skills/github"
   ],
-  "version": "0.16.0",
+  "version": "0.17.0",
   "summary": "Connect GitHub to go through your notifications in a native inbox, with each issue and pull request beside them, and let the agent read, comment, review, open and merge as your connected account.",
   "publisher": "Nora",
   "apiVersion": 1,

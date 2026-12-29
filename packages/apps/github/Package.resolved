@@ -1,5 +1,5 @@
 {
-  "originHash" : "64b6c2eba496585126d6583be4ececca17536e80bbc0d2f67bb184849fcd7a13",
+  "originHash" : "d8f174f90ca648a62e9d8a461e8a4941e15c2c56c12f4f74556b5f2a90f9f28d",
   "pins" : [
     {
       "identity" : "beautiful-mermaid-swift",
@@ -69,8 +69,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/nora-release/Nora.ui.git",
       "state" : {
-        "revision" : "4711459f0c97e1cbf7c6611b2541b9718d43e12e",
-        "version" : "0.5.0"
+        "revision" : "804cd6c62de8a7748d2d1022362ab5b534e651d4",
+        "version" : "0.6.0"
       }
     },
     {

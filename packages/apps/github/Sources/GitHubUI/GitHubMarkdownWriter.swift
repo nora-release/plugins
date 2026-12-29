@@ -94,7 +94,7 @@ struct GitHubMarkdownWriter {
         case let .paragraph(text): return paragraph(text)
         case let .heading(level, text): return heading(level: level, text)
         case let .code(language, text): return code(language: language, text)
-        case let .image(source, alt): return [picture(source, alt: alt)]
+        case let .picture(picture): return [self.picture(picture)]
         case let .quote(children): return quoted(lines(children))
         case let .callout(kind, children): return quoted([.text("[!\(kind)]")] + lines(children))
         case let .list(start, items):
@@ -134,14 +134,26 @@ struct GitHubMarkdownWriter {
         return ([fence + (language ?? "")] + text.components(separatedBy: "\n") + [fence]).map(Line.text)
     }
 
-    private func picture(_ source: String, alt: String) -> Line {
-        let name = alt.split(whereSeparator: \.isNewline).joined(separator: " ")
+    /// Markdown has no way to say how large a picture is, so one that does is written as HTML.
+    private func picture(_ picture: GitHubMarkdownPicture) -> Line {
+        let name = picture.alt.split(whereSeparator: \.isNewline).joined(separator: " ")
+        guard hasPicture(picture.source) else {
+            let label = name.isEmpty ? GHL("Image unavailable") : name
+            return lines(GitHubMarkdownDocument.link(label, to: picture.link ?? picture.source), alternates: false).first ?? .text("")
+        }
         func escaped(_ text: String, _ marks: String) -> String {
             text.reduce(into: "") { $0 += marks.contains($1) ? "\\\($1)" : String($1) }
         }
-        if hasPicture(source) { return .picture("![\(escaped(name, "\\[]"))](<\(escaped(source, "\\<>"))>)") }
-        let label = name.isEmpty ? GHL("Image unavailable") : name
-        return lines(GitHubMarkdownDocument.link(label, to: source), alternates: false).first ?? .text("")
+        var written = "![\(escaped(name, "\\[]"))](<\(escaped(picture.source, "\\<>"))>)"
+        if picture.width != nil || picture.height != nil {
+            let attributes = [("src", picture.source), ("alt", name), ("width", picture.width), ("height", picture.height)]
+            written = "<img" + attributes.compactMap { name, value in value.map { " \(name)=\"\(attribute($0))\"" } }.joined() + ">"
+        }
+        return .picture(picture.link.map { "[\(written)](<\(escaped($0, "\\<>"))>)" } ?? written)
+    }
+
+    private func attribute(_ value: String) -> String {
+        [("&", "&amp;"), ("\"", "&quot;"), ("<", "&lt;"), (">", "&gt;"), ("\n", " ")].reduce(value) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 
     private func quoted(_ lines: [Line]) -> [Line] {

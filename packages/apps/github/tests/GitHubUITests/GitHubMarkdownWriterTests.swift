@@ -68,9 +68,54 @@ struct GitHubMarkdownWriterTests {
         #expect(text("<table><tr><td colspan=2>wide</td></tr><tr><td>a</td><td>b</td></tr></table>") == "| wide |  |\n| --- | --- |\n| a | b |")
     }
 
+    @Test func aPictureIsAsLargeAsItsTagAsks() {
+        #expect(text(#"<img width="1200" height="630" alt="a "b"" src="https://example.com/a.png?x=1&y=2" />"#.replacingOccurrences(of: "\"b\"", with: "&quot;b&quot;"))
+            == #"<img src="https://example.com/a.png?x=1&amp;y=2" alt="a &quot;b&quot;" width="1200" height="630">"#)
+        #expect(text(#"Look: <img src="https://example.com/a.png" width="50%"> there"#) == #"""
+        Look: 
+
+        <img src="https://example.com/a.png" alt="" width="50%">
+
+         there
+        """#.replacingOccurrences(of: "\n there", with: "\nthere"))
+        #expect(text(#"<p align="center"><a href="https://example.com"><img src="https://example.com/a.png" height=20></a></p>"#)
+            == #"[<img src="https://example.com/a.png" alt="" height="20">](<https://example.com>)"#)
+    }
+
+    @Test func linksWrittenAsHTMLAreLinks() {
+        #expect(text(#"See <a href="https://example.com">the [docs]</a>, or <a name="x">not</a>."#) == #"See [the &#91;docs\]](https://example.com), or not."#)
+        #expect(text(#"<sup><a href="https://example.com/?a=1&b=2">Open in [code]smith</a> · Tag <code>@a_b</code></sup>"#)
+            == #"<sup>[Open in &#91;code\]smith](https://example.com/?a=1&b=2) · Tag `@a_b`</sup>"#)
+        #expect(text(#"- <a href="https://example.com"><code>1a2b</code></a> **b** <a href="https://a.com">https://b.com</a>"#)
+            == "- [`1a2b`](https://example.com) **b** [https://b.com](https://a.com)")
+        #expect(text(#"<a href="javascript:alert(1)">x</a> and <a href="https://example.com">open"#) == "x and open")
+        #expect(text("| a |\n| --- |\n| <a href=\"https://example.com\">b</a> |") == "| a |\n| --- |\n| [b](https://example.com) |")
+    }
+
+    /// What a bot leaves at the end of a pull request: a rule under a comment, a button and a line of links.
+    @Test func aFooterKeepsItsRuleItsButtonAndItsLinks() {
+        #expect(text("""
+        Text
+
+        <!-- footer -->
+        ---
+        <a href="https://example.com/go?a=1&b=2"><picture><source media="(prefers-color-scheme: dark)" srcset="https://example.com/d.svg"><img alt="Go" src="https://example.com/d.png" width="140" height="28"></picture></a>
+        <sup><a href="https://example.com/open">Open</a> · more</sup>
+        """) == """
+        Text
+
+        ___
+
+        [<img src="https://example.com/d.png" alt="Go" width="140" height="28">](<https://example.com/go?a=1&b=2>)
+
+
+        <sup>[Open](https://example.com/open) · more</sup>
+        """)
+    }
+
     @Test func picturesInLinksArePictures() {
         #expect(text("<a href=\"https://example.com\">\n  <picture>\n    <source srcset=\"https://example.com/b.svg\">\n    <img alt=\"Open\" src=\"https://example.com/a.svg\">\n  </picture>\n</a>")
-            == "![Open](<https://example.com/a.svg>)")
+            == "[![Open](<https://example.com/a.svg>)](<https://example.com>)")
         #expect(text("<div><a href=\"https://example.com\">\n  read\n  more\n</a></div>") == "[read more](https://example.com)")
     }
 
@@ -112,6 +157,7 @@ struct GitHubMarkdownWriterTests {
         #expect(text("![a \\[shot\\]](https://example.com/a.png)", served: false) == "[a &#91;shot\\]](https://example.com/a.png)")
         #expect(text("![](https://example.com/a.png)", served: false)?.hasSuffix("](https://example.com/a.png)") == true)
         #expect(text("![gone](docs/a.png)", served: false) == "gone")
+        #expect(text("[![build](https://example.com/a.svg)](https://example.com/builds)", served: false) == "[build](https://example.com/builds)")
     }
 
     @Test func listsOneAfterAnotherStayApart() {

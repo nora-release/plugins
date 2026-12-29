@@ -17,11 +17,21 @@ struct GitHubMarkdownItem: Equatable {
     var children: [GitHubMarkdownBlock]
 }
 
+struct GitHubMarkdownPicture: Equatable {
+    var source: String
+    var alt: String
+    /// How large the body asks for it to be, as HTML says it.
+    var width: String?
+    var height: String?
+    /// The page the link around it leads to.
+    var link: String?
+}
+
 indirect enum GitHubMarkdownBlock: Equatable {
     case paragraph(String)
     case heading(level: Int, text: String)
     case code(language: String?, text: String)
-    case image(source: String, alt: String)
+    case picture(GitHubMarkdownPicture)
     case quote([Self])
     case callout(kind: String, children: [Self])
     case list(start: Int?, items: [GitHubMarkdownItem])
@@ -104,29 +114,65 @@ enum GitHubMarkdownDocument {
             }
         }
 
-        private func paragraph(_ nodes: [GitHubMarkdownSyntax.Inline]) -> [GitHubMarkdownBlock] {
+        /// `link` is where the link around all of them leads.
+        private func paragraph(_ nodes: [GitHubMarkdownSyntax.Inline], link: String? = nil) -> [GitHubMarkdownBlock] {
             var output: [GitHubMarkdownBlock] = []
             var prose: [GitHubMarkdownSyntax.Inline] = []
             func flush() {
                 let value = inline(prose)
-                if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { output.append(.paragraph(value)) }
+                if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    output.append(.paragraph(link.map { self.link(value.trimmingCharacters(in: .whitespacesAndNewlines), to: $0) } ?? value))
+                }
                 prose.removeAll()
             }
-            for node in nodes {
+            for node in linked(nodes) {
                 switch node {
                 case let .image(source, children):
-                    flush(); output.append(.image(source: source, alt: plain(children)))
-                case let .link(_, children) where children.contains(where: { if case .image = $0 { return true }; return false }):
-                    flush(); output += paragraph(children)
+                    flush(); output.append(.picture(.init(source: source, alt: plain(children), link: link.flatMap(page))))
+                case let .link(destination, children) where children.contains(where: isPicture):
+                    flush(); output += paragraph(children, link: destination)
                 case let .html(value) where htmlTag(value)?.name == "img":
                     flush()
                     if let image = (try? SwiftSoup.parseBodyFragment(value))?.body()?.getChildNodes().first as? Element {
-                        output.append(.image(source: (try? image.attr("src")) ?? "", alt: (try? image.attr("alt")) ?? ""))
+                        output.append(.picture(picture(image, link: link)))
                     }
                 default: prose.append(node)
                 }
             }
             flush()
+            return output
+        }
+
+        private func isPicture(_ node: GitHubMarkdownSyntax.Inline) -> Bool {
+            switch node {
+            case .image: true
+            case let .html(value): htmlTag(value)?.name == "img"
+            default: false
+            }
+        }
+
+        private func picture(_ image: Element, link: String?) -> GitHubMarkdownPicture {
+            func attribute(_ name: String) -> String? { (try? image.attr(name)).flatMap { $0.isEmpty ? nil : $0 } }
+            return .init(source: attribute("src") ?? "", alt: attribute("alt") ?? "", width: attribute("width"), height: attribute("height"), link: link.flatMap(page))
+        }
+
+        /// The nodes with each `<a href>` among them, and what it holds, made the link it is.
+        private func linked(_ nodes: [GitHubMarkdownSyntax.Inline]) -> [GitHubMarkdownSyntax.Inline] {
+            var output: [GitHubMarkdownSyntax.Inline] = []
+            var opening: (destination: String, start: Int)?
+            for node in nodes {
+                guard case let .html(value) = node, let tag = htmlTag(value), tag.name == "a" else { output.append(node); continue }
+                if tag.isClosing {
+                    if let link = opening {
+                        let children = output[link.start...].flatMap { if case let .link(_, children) = $0 { children } else { [$0] } }
+                        output.replaceSubrange(link.start..., with: children.isEmpty ? [] : [.link(destination: link.destination, children)])
+                    }
+                    opening = nil
+                } else if let element = (try? SwiftSoup.parseBodyFragment(value))?.body()?.getChildNodes().first as? Element,
+                          let destination = try? element.attr("href"), !destination.isEmpty {
+                    opening = (destination, output.count)
+                }
+            }
             return output
         }
 
@@ -146,7 +192,7 @@ enum GitHubMarkdownDocument {
             var hiddenTag: String?
             var codeTag: String?
             var codeText = ""
-            for node in nodes {
+            for node in linked(nodes) {
                 if case let .html(value) = node {
                     if let tag = htmlTag(value), ignoredTags.contains(tag.name) {
                         if tag.isClosing, hiddenTag == tag.name {
@@ -173,9 +219,6 @@ enum GitHubMarkdownDocument {
                         if hiddenTag == nil { output += tag.isClosing ? "</\(style)>" : "<\(style)>" }
                         continue
                     }
-                    if htmlTag(value)?.name == "a" {
-                        continue
-                    }
                     if hiddenTag == nil {
                         output += htmlInline(value)
                     }
@@ -186,7 +229,7 @@ enum GitHubMarkdownDocument {
                     switch node {
                     case let .text(value), let .code(value): codeText += value
                     case .lineBreak: codeText += "\n"
-                    default: codeText += inline([node])
+                    default: codeText += plain([node])
                     }
                     continue
                 }
@@ -253,9 +296,15 @@ enum GitHubMarkdownDocument {
             }
         }
 
-        /// A link to a page or an address to write to; what points anywhere else stays its label.
+        /// An address that may be opened: a page, or an address to write to.
+        private func page(_ destination: String) -> String? {
+            guard let scheme = destination.split(separator: ":").first?.lowercased(), ["https", "http", "mailto"].contains(scheme) else { return nil }
+            return destination
+        }
+
+        /// A link; what points at no page stays its label.
         func link(_ label: String, to destination: String) -> String {
-            guard let scheme = destination.split(separator: ":").first?.lowercased(), ["https", "http", "mailto"].contains(scheme), !label.isEmpty else { return label }
+            guard let destination = page(destination), !label.isEmpty else { return label }
             let encoded = destination.reduce(into: "") { result, character in
                 if let byte = character.asciiValue, " ()<>[]\\|$\n\t".contains(character) { result += String(format: "%%%02X", byte) } else { result.append(character) }
             }
@@ -543,7 +592,8 @@ enum GitHubMarkdownDocument {
                     output.append(.list(start: start, items: items.map { .init(children: htmlNodes($0.getChildNodes(), depth: depth + 1)) }))
                 case "img":
                     flush()
-                    output.append(.image(source: (try? element.attr("src")) ?? "", alt: (try? element.attr("alt")) ?? ""))
+                    let link = sequence(first: element, next: { $0.parent() }).first { $0.tagNameNormal() == "a" }
+                    output.append(.picture(picture(element, link: try? link?.attr("href"))))
                 case "hr": flush(); output.append(.rule)
                 case "h1", "h2", "h3", "h4", "h5", "h6":
                     flush()
@@ -677,7 +727,8 @@ private extension GitHubMarkdownBlock {
         case let .paragraph(text): .paragraph(change(text))
         case let .heading(level, text): .heading(level: level, text: change(text))
         case let .code(language, text): .code(language: language, text: change(text))
-        case let .image(source, alt): .image(source: change(source), alt: change(alt))
+        case let .picture(picture):
+            .picture(.init(source: change(picture.source), alt: change(picture.alt), width: picture.width, height: picture.height, link: picture.link.map(change)))
         case let .quote(children): .quote(each(children))
         case let .callout(kind, children): .callout(kind: kind, children: each(children))
         case let .list(start, items): .list(start: start, items: items.map { .init(isDone: $0.isDone, children: each($0.children)) })

@@ -66,7 +66,7 @@ struct GitHubConversationTests {
         #expect(blocks.contains { if case .table = $0 { true } else { false } })
         #expect(blocks.contains { if case let .list(_, items) = $0 { items.map(\.isDone) == [true] } else { false } })
         #expect(blocks.contains { if case .disclosure = $0 { true } else { false } })
-        #expect(blocks.contains { if case .image = $0 { true } else { false } })
+        #expect(blocks.contains { if case .picture = $0 { true } else { false } })
     }
 
     @Test func laterCommentsDoNotEraseApprovedReviewerStatus() throws {
@@ -84,7 +84,7 @@ struct GitHubConversationTests {
         guard case let .paragraph(text)? = blocks.last else { Issue.record("Long text did not remain a paragraph"); return }
         #expect(text.hasSuffix("end-of-description"))
         let image = GitHubMarkdownDocument.parse("[![Screenshot](https://example.com/image.png)](https://example.com)")
-        #expect(image == [.image(source: "https://example.com/image.png", alt: "Screenshot")])
+        #expect(image == [.picture(.init(source: "https://example.com/image.png", alt: "Screenshot", link: "https://example.com"))])
     }
 
     @Test func markdownOmitsExecutableHTML() {

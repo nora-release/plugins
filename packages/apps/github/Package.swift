@@ -5,7 +5,7 @@ let package = Package(
     name: "NoraGitHub", defaultLocalization: "en", platforms: [.macOS(.v15)],
     products: [.executable(name: "PluginHost", targets: ["PluginHost"]), .executable(name: "PluginExtension", targets: ["PluginExtension"])],
     dependencies: [.package(url: "https://github.com/nora-release/plugin-kit.git", exact: "0.26.0"),
-        .package(url: "https://github.com/nora-release/Nora.ui.git", exact: "0.5.0"),
+        .package(url: "https://github.com/nora-release/Nora.ui.git", exact: "0.6.0"),
         .package(url: "https://github.com/swiftlang/swift-cmark.git", exact: "0.9.0"),
         .package(url: "https://github.com/scinfu/SwiftSoup.git", exact: "2.13.5"),
     ],
